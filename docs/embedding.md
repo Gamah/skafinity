@@ -231,3 +231,52 @@ await p.play();
 Options: `seed`, `tag`, `volume`, `shuffle`, `storage` (a `Storage`, or `null` for none),
 `storageKey`, `configUrl` (`null` to skip the house-mix fetch), `audioContext`, `createWorker`,
 `pool`, `poolSize`, `engine` (an already-booted engine to use instead of booting one).
+
+---
+
+## The embeddable element (`web/skafinity-element.js`)
+
+Full reference in **`docs/embedding.md`** (attributes, parts, custom properties, cross-origin). The
+three facts a session needs before touching the web layer:
+
+- **The toy page is a CONSUMER of the element, not a second implementation.** `web/index.html` is a
+  header, a `<skafinity-player>`, and a footer; `web/app.js` is the host script that reads an
+  inbound `location.hash`, hands the element a `share-base`, and drives the page's light/dark
+  switch. If the widget breaks, the flagship page breaks with it — which is deliberate, because the
+  alternative is a demo nobody looks at.
+- **The address bar is read, never written.** The seed comes out of the hash at boot and the hash is
+  then cleared: a shuffled station rewriting the URL every ~75 s fills the back button with songs
+  nobody chose, and any address copied by hand goes stale at the next crossfade. "copy link" builds
+  `share-base` + `#` + the seed that is playing when it is pressed, which is why the element needs
+  telling what URL reproduces a song on the page it sits in — it cannot read `location` to find out.
+  **A reload therefore no longer resumes the same song** (only `n` is persisted, not the tag). A
+  linked seed is on screen from the first frame, before any of the 7.5 MB is fetched: the transport
+  answers `seed` with the seed it was HANDED until it has booted, rather than composing one out of
+  a placeholder tag it is about to throw away.
+- **The palette is derived, never shipped.** `web/palette.js` is a port of
+  `Code/UI/SkafinityTheme.cs` and `test/palette.mjs` reads the factors back out of that C# — so the
+  s&box panel and the web widget cannot drift into two colour schemes. Light mode is those same
+  factors reflected (`1 - f`, `Scale`↔`Mix`), not a second scheme. Add a token in one place and the
+  test tells you about the other.
+- **Nothing is fetched until the first play**, in the element AND on the toy page. A widget that
+  costs every visitor 7.5 MB on page view is not embeddable, so `preload` is opt-in and the boot
+  reports real bytes through a progress bar.
+
+**The save button is a CODEC, not a file write (`web/encode.js`).** A song as raw PCM is ~13 MB, so
+the web export encodes in the browser: FLAC where a browser offers it, else Opus at 256 kb/s, else
+the engine's WAV — probed once with `AudioEncoder.isConfigSupported`, which is also what LABELS the
+button, because promising an extension the browser cannot produce is worse than a second of delay.
+Two things about it are easy to get wrong. **WebCodecs hands back encoded chunks and no container**,
+so the muxing is ours — a concatenation for FLAC, a real page-by-page Ogg stream for Opus (granule
+positions counted at 48 kHz whatever rate the encoder was fed, starting at the pre-skip, and Ogg's
+CRC is the NON-reflected one, so a stock `crc32` is wrong there). And it is **web-only by choice**:
+`Engine/` is untouched and s&box still writes WAV through `Wav.cs`, so the two targets deliberately
+save different things. `test/encode.mjs` demuxes the Ogg back out against the framing spec on a bare
+node; the encoder half is the browser's and nothing here can run it, which is why the file's spec
+citations are dated — re-read them if a browser update breaks the output.
+
+`web/embed-light.html` and `web/embed-dark.html` are two deliberately opposite host pages (light and
+Bootstrap-ish; dark, serif and hand-rolled) carrying the same unconfigured element. They are the only
+way to see whether the sniff is working — no test can look at it, and `test/element.mjs` runs against
+a stub DOM that has no CSS engine and says so.
+

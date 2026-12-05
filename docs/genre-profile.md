@@ -1,3 +1,8 @@
+# Genres and the mix
+
+What makes a genre a genre (`Engine/GenreProfile.cs`), how harmony and the kit are drawn from it,
+and the house-mix config that sets the baseline balance outside the seed.
+
 ## Genre character vs. knobs (`Engine/GenreProfile.cs`)
 
 **The era lean is the 90s and 00s.** A genre is not one music, it is one music *at a moment*, and

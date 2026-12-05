@@ -1,3 +1,8 @@
+# Composition
+
+How a song is written: the rhythmic unit, the tune, the arranger that fits the parts together, and
+the section state they all read.
+
 ## Patterns — the rhythmic unit (`Engine/Pattern.cs`)
 
 **A rhythmic figure owns its own length.** `Pattern { LengthTicks, cells }` free-runs against the

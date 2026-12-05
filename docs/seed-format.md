@@ -1,4 +1,6 @@
-## The seed format
+# The seed format
+
+`tag:n[:genre][:vibe]`: parsing, what rolls and what is pinned, and the vibe grid.
 
 ```
 tag:n[:genre][:vibe]
@@ -25,7 +27,7 @@ precisely the thing two people have to agree about, and two parsers eventually d
 The two optional parts are told apart by **length**, so their order does not matter: one char is a
 genre, a full-width string is a vibe.
 
-### Absent means rolled, present means pinned
+## Absent means rolled, present means pinned
 
 An omitted genre or vibe is **derived deterministically from (tag, n)** and therefore changes with
 every song — the station keeps being a station. A written-down one is **pinned** and every song
@@ -45,14 +47,14 @@ plays the genres it always did.
 **Old seeds break.** That is the standing rule for this repo (see the top of `PLAN.md`) — there is
 no back-compat shim and none is wanted.
 
-### Nothing degrades
+## Nothing degrades
 
 A malformed seed is refused with a sentence, and **nothing changes**: typed mid-session it leaves
 the music playing, arriving from a link it leaves the widget silent. There is deliberately no
 "apply the part I understood" path — half a seed is a song nobody asked for, and the person who
 sent the link has no way to find out it landed wrong.
 
-### The vibe is ONE GLOBAL GRID (`VibeCodec`)
+## The vibe is ONE GLOBAL GRID (`VibeCodec`)
 
 ```
 [voice 0 cols 1..4][voice 1 cols 1..4]…      one hex digit per cell
@@ -89,7 +91,7 @@ The JS UI reads the field list — each field's `voice`, `column`, name and rang
 wasm exports (`VibeFieldName/Min/Max/IsInt/Voice/Column/Choices`, genre-parameterised) and lays the
 matrix out generically. There is no second field table: edit `VibeCodec.cs`.
 
-### Shuffle is about the LINE, not the knobs
+## Shuffle is about the LINE, not the knobs
 
 "A different vibe every song" needs no switch — it is what a seed with nothing pinned already does.
 The shuffle toggle answers a different question: whether **next** means the next song of this
