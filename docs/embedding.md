@@ -9,8 +9,7 @@ should look like from the page around it.
 <skafinity-player></skafinity-player>
 ```
 
-Nothing is downloaded until somebody presses play — see [Lazy boot](#lazy-boot). Iframe embeds and a
-compact "badge" layout are deliberately not part of this; the element is the whole surface.
+Nothing is downloaded until somebody presses play — see [Lazy boot](#lazy-boot).
 
 ---
 
@@ -53,7 +52,7 @@ Properties: `seed` (get/set — the seed AS IT STANDS, rolled parts left out), `
 `0` until the song is rendered** — songs differ in length, so there is no length to state before
 then, and the widget's own bar goes inert rather than drawing against a guess.
 
-Events (all `CustomEvent`, bubbling and composed): `song` (`{n, position, seed, resolvedSeed, vibe, tag, genre, genreName, genrePinned, vibePinned}` — `n` is the song's index in its own station, `position` its slot on the timeline, and the two differ only under `shuffle`),
+Events (all `CustomEvent`; all but `theme` bubble and are composed): `song` (`{n, position, seed, resolvedSeed, vibe, tag, genre, genreName, genrePinned, vibePinned}` — `n` is the song's index in its own station, `position` its slot on the timeline, and the two differ only under `shuffle`),
 `play`, `pause`, `position` (the `position` shape), `progress` (`{loaded, total, ratio, done}`),
 `ready`, `error`, and `theme` (`{mode, accent, source}`).
 
@@ -98,11 +97,18 @@ if (hash) el.setAttribute('seed', hash);            // before the definition loa
 el.setAttribute('share-base', location.href.split('#')[0]);
 ```
 
-The skafinity site deliberately does **not** write the seed back out as the song changes: a shuffled
-station would rewrite the address every ~75 seconds, filling the back button with songs nobody chose
-to go back to, and any address copied by hand is stale as soon as the next song starts. The link is
-built on demand by the copy button instead. Nothing stops a host doing the opposite — a
-`history.replaceState` on the `song` event is all it takes.
+### The toy page is a host like any other
+
+`web/index.html` is a header, one `<skafinity-player>` and a footer, so a widget bug breaks the
+flagship page with it. `web/app.js` reads an inbound hash at boot and on `hashchange`, hands the
+element a `share-base`, clears the hash, and drives the page's light/dark switch.
+
+The site does **not** write the seed back out as the song changes: a shuffled station would
+rewrite the address at every song, filling the back button with songs nobody chose to go back to,
+and any address copied by hand is stale as soon as the next song starts. The link is built on
+demand by the copy button instead. A reload therefore lands on a fresh station: only `n` is
+persisted, not the tag. Nothing stops a host doing the opposite — a `history.replaceState` on the
+`song` event is all it takes.
 
 ---
 
@@ -117,14 +123,16 @@ a palette:
 - **Light or dark** from the first non-transparent `background-color` at or above the element.
   `prefers-color-scheme` is consulted **only** when the page paints no background anywhere. A dark
   widget on a light page is the failure this ordering exists to avoid.
-- **Font and border-radius** are taken off the probed button, because a page that styles its buttons
-  has said more about its house style than `<body>` has.
+- **Border-radius** is taken off the probed button, because a page that styles its buttons has said
+  more about its house style than `<body>` has. The **font** is the one the element inherits, else
+  the button's.
 - **Everything else** is derived from that one accent using the factors in
   `sbox-library/Skafinity/Code/UI/SkafinityTheme.cs`, so the element and the in-game s&box panel are
   the same palette: surfaces at `Scale(0.09)`/`Scale(0.04)`, fills at `Scale(0.6)`, ink at
-  `Mix(0.8)`/`Mix(0.72)`. Light mode is those same factors reflected — `1 - f`, with `Scale` and
-  `Mix` swapped — rather than a second colour scheme. `test/palette.mjs` reads the factors out of the
-  C# and fails if the two ever disagree.
+  `Mix(0.8)`/`Mix(0.72)`. `web/palette.js` is a port of that file. Light mode reflects the surfaces
+  and inks — `1 - f`, with `Scale` and `Mix` swapped — rather than being a second colour scheme;
+  fills stay `Scale(f)` in both. `test/palette.mjs` reads the factors out of the C# and fails if the
+  two ever disagree.
 
 **It is a guess and it is allowed to be wrong.** It cannot see a background image, a gradient, a
 `color-mix()` it would have to evaluate, a canvas, or a colour that arrives after it looked. What it
@@ -148,6 +156,10 @@ If a host's own theme changes at runtime, call `el.refreshTheme()` — the skafi
 light/dark switch does exactly that rather than setting `theme=`, which is how the sniff stays
 honest on the flagship page.
 
+`web/embed-light.html` and `web/embed-dark.html` are two deliberately opposite host pages (light and
+Bootstrap-ish; dark, serif and hand-rolled) carrying the same unconfigured element. They are the only
+way to see whether the sniff works: `test/element.mjs` runs against a stub DOM with no CSS engine.
+
 ### `::part()`
 
 The shadow root keeps the host page's CSS out (and the widget's out of the page), so anything you
@@ -157,7 +169,7 @@ want to restyle has to be a part: `board` `transport` `transport-button` `play-b
 `seed-copy` `seed-copy-station` `vibe-controls` `genre-select` `reroll-button` `shuffle-button`
 `tinker-button` `panel` `vibe` `vibe-actions` `vibe-roll` `vibe-random` `knob-slider`
 `knob-select` `playlist` `playlist-row` `playlist-row-now` `jump` `jump-input` `jump-go`
-`export-button` `button` `slider` `message`.
+`export-button` `button` `slider` `select` `message`.
 
 ```css
 skafinity-player::part(play-button) { border-radius: 50%; }
@@ -167,9 +179,10 @@ skafinity-player::part(play-button) { border-radius: 50%; }
 
 ## Lazy boot
 
-`web/_framework` is ~7.5 MB of AOT-compiled runtime. The element fetches **none** of it on page
-view: the first `play()` (or `preload="auto"`, or an explicit `load()`) starts the download, and the
-widget shows a progress bar with real megabytes while it happens.
+A widget that costs every visitor the whole runtime on page view is not embeddable, so the element
+fetches **none** of `web/_framework` on page view: the first `play()` (or `preload="auto"`, or an
+explicit `load()`) starts the download, and the widget shows a progress bar with real megabytes
+while it happens.
 
 **What the widget knows before it boots is the seed it was given**, and it shows it: a `seed`
 attribute (or a `seed` property set from a link's hash) lands in the seed box straight away, and
@@ -207,8 +220,8 @@ specific — the widget boots, and then no song ever renders.
 They share one `AudioContext` and **one pool of three generation workers**, because a per-instance
 pool would mean three .NET runtimes per embed. The pool is fair: a widget cannot hold more than its
 share of workers while another has work queued, and a widget that has just been asked to play with
-nothing cached can take a slot off another widget's *look-ahead* (which is speculative — that song
-is 80 seconds away) rather than waiting a whole render out.
+nothing cached can take a slot off another widget's *look-ahead* (which is speculative) rather than
+waiting a whole render out.
 
 Removing an element from the document tears its transport down: workers released, interval cleared,
 audio stopped. The shared `AudioContext` is deliberately not closed — another widget may be on it,
@@ -231,3 +244,20 @@ await p.play();
 Options: `seed`, `tag`, `volume`, `shuffle`, `storage` (a `Storage`, or `null` for none),
 `storageKey`, `configUrl` (`null` to skip the house-mix fetch), `audioContext`, `createWorker`,
 `pool`, `poolSize`, `engine` (an already-booted engine to use instead of booting one).
+
+---
+
+## Export (`web/encode.js`)
+
+The export button encodes in the browser rather than writing raw PCM: FLAC where the browser
+offers it, else Opus at 256 kb/s, else the engine's WAV. The choice is probed once with
+`AudioEncoder.isConfigSupported`, and the probe also labels the button, so it never promises an
+extension the browser cannot produce. s&box writes WAV through `Wav.cs`; the targets deliberately
+save different things.
+
+WebCodecs hands back encoded chunks and no container, so the muxing is ours: a concatenation for
+FLAC, a page-by-page Ogg stream for Opus. Ogg Opus granule positions count at 48 kHz whatever rate
+the encoder was fed, starting at the pre-skip, and Ogg's CRC is the non-reflected one, so a stock
+`crc32` is wrong there. `test/encode.mjs` demuxes the Ogg against the framing spec under node; the
+encoder half is the browser's and nothing here runs it, which is why the file's spec citations are
+dated — re-read them if a browser update breaks the output.

@@ -1,0 +1,96 @@
+# s&box
+
+The s&box-only half of the library: `SkafinityPlayer`, the console commands, the Razor board,
+and what the whitelist and the static usings do to `Code/Engine/` on a build that cannot be run here.
+
+**Keep the engine surface the s&box side uses stable.** That surface is `MusicGen.{Config, Channels,
+BeginPlan, WavFromSamples}`, the plan's `RenderPitchedRange`, `FinishStereo`, `SampleRate`,
+`TotalSamples` and `Explain`, plus `VibeCodec` and `SeedCodec`. When changing engine internals,
+grep `Code/SkafinityPlayer.cs`, `Code/SkafinityCommands.cs` and `Code/UI/` for what they reference.
+
+**`Code/SkafinityCommands.cs` is how the s&box side gets tried at all.** The board ships no launcher
+(`skafinity_panel` opens it), and the accent is a static a game sets at startup (`skafinity_theme
+#hex`, `clear` to go neutral). `skafinity_spawn` builds a player, its own `ScreenPanel` and the board
+on a `NotSaved` / `NetworkMode.Never` GameObject, so the library can be tried in a scene that has
+nothing wired up; `skafinity_panel` calls it when there is no board, so one command works from cold,
+and `skafinity_despawn` removes only what it built. It never makes a SECOND of anything: an existing
+board (a previous rig or the game's own UI) is what it hands back, and an existing player is what
+the board drives. A debug command that quietly duplicates the game's own UI over the top of it is
+worse than one that does nothing. The rest drive the seed (`_seed _next _prev _genre _reroll
+_station _shuffle _pause _save`) and read it back: `skafinity_status` for the player's state,
+including whether `skafinity.config.json` mounted, which nothing else reports; `skafinity_explain`
+for the composer's decisions, the harness's `--seed` read-out from inside the game. A public entry
+point for a diagnostic is worth adding: on this target the alternative is guessing by ear.
+
+**What the s&box side CAN be checked for mechanically is drift against the engine's own
+defaults.** `SkafinityPlayer`'s `[Property]` knobs are a second copy of a `MusicGen.Config` default
+— the inspector value wins for every song that has no vibe — so a knob retuned in `Config` leaves
+the game playing the old number while the web plays the new one, with nothing to notice it. A
+`[Range]` drifts the same way and costs the inspector its reach (`Genre` must span every genre). So:
+**a player property that isn't equal to its `Config` default is this host disagreeing with the
+shipped song, and it has to say why** — `SampleRate` is the one that legitimately does. Diff the two
+lists after any `Config` retune; it is a grep, and it is the only check this target gets.
+
+**The panel's palette is runtime, not SCSS.** A consuming game vendors this library and must not
+patch the vendored copy, so a compile-time `$accent` could never be its colour. `SkafinityTheme`
+derives the whole palette from one `Accent` (unset = neutral gray/black) and the `.razor` binds it
+as inline `style=` values. The split that keeps it working: **the razor sets fills and themed text,
+the stylesheet owns every border**, because a `:hover` rule in a stylesheet cannot be relied on to
+beat an inline `background-color`. That is why hover feedback is a border rather than a fill, and
+why the accent must be folded into `BuildHash` — inline styles only re-render when the panel
+rebuilds.
+
+**s&box compiles `Engine/` against an API WHITELIST, and that is a second way the shared source
+can fail on a build we cannot run.** `(int[])a.Clone()` — the obvious way to copy an array — is
+`SB1000: … is not allowed when whitelist is enabled` in the game and compiles here and in the wasm
+build. `MusicGen.CopyOf` is the spelled-out replacement.
+
+**The list is a public source file, and it is per-MEMBER** [SOURCE, read 2026-08-03]:
+`sbox-public/engine/Sandbox.Access/Rules/Types.cs` allows `"System.Array*"` and then denies
+`"!System.Private.CoreLib/System.Array.Clone*"` on the very next line — a leading `!` is a
+blacklist entry that `AccessRules.IsInWhitelist` checks *before* the whitelist, so it wins. So
+`Array.Sort`, `Array.Empty` and `Array.Copy` are all allowed; the rule is not "avoid
+`System.Array`", and guessing which member is blocked from the shape of the error gets that wrong.
+The list changes without notice — re-read the file, don't trust this paragraph, after an engine
+update.
+
+Two things generalise past the one member. **"It compiles here" is not evidence about the s&box
+target at all** — not for the whitelist, not for the `GlobalGameNamespace` ambiguity below. And
+when a convenience method on a BCL type is the only reason to reach for it, prefer the loop; the
+engine is small, hot, and already written that way.
+
+**Be sparing with `using static` in `Engine/`.** The s&box build adds a project-wide
+`GlobalGameNamespace` static using, so importing a collision-prone bare name (`Rest`, `Approach`,
+…) risks an ambiguity that only shows up in a build we cannot run here. `Osc` is imported that way
+because `Midi`/`StereoGains` are distinctive; `Harmony` is qualified explicitly because its members
+are not.
+
+---
+
+## The board
+
+`SkafinityPlayer.cs` is the s&box playback driver: `SoundStream`, the infinite `tag:n` timeline,
+look-ahead and crossfade. Its web counterpart is `web/player.js`.
+
+`UI/SkafinityMusicPanel.razor` (with its `.scss`) is an optional drop-in `PanelComponent` that finds
+a `SkafinityPlayer` and draws the whole transport as in-game UI. It is drawn against
+`<skafinity-player>` as its design, so it is the same product: prev/play/next with a scrubbable seek
+bar, the seed box with this-song/this-station copy, a genre dropdown with a Random entry, reroll,
+shuffle, the per-instrument vibe mixer behind a TINKER button, and a playlist that jumps and exports
+per row.
+
+`UI/SkafinitySlider.cs` is the board's slider, built and painted from C# because **a stock
+`Sandbox.UI` control cannot be drawn in this panel.** `SliderControl` is built and takes the mouse,
+but every panel inside it sits at zero height: the base addon's stylesheet does not reach this UI,
+and neither a rule nor an inline style can cross into another component's insides to size them.
+It is not slider-specific — a stock `SwitchControl` is equally invisible. **Do not reach for a stock
+`Sandbox.UI` component here; it lays out, accepts input, and draws nothing, with no error anywhere.**
+
+`UI/SkafinityBoard.cs` holds the board's presentation rules with no widget toolkit in them: every
+user-visible string, the m:ss and percent formatting, the playlist row's state word, and the vibe
+field → grid layout. The web keeps its own copy of these rules. The file stays free of `Sandbox.*`
+so it can move under `Engine/` without a rewrite. Layout is not shared: Razor and the DOM lay out
+differently enough that a common row description would be the worse of both.
+
+`UI/SkafinityTheme.cs` is the panel's palette, derived at runtime from one `Accent` colour so a
+consuming game can retint a vendored copy without editing it.
