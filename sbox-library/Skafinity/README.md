@@ -1,22 +1,16 @@
 # Skafinity — procedural music for s&box
 
-A self-contained **s&box code library** that streams an endless, deterministic procedural
-song — **ska-punk, rock, country, metal, punk or pop** — generated entirely from a short
-shareable seed. No audio assets — the music is synthesised from scratch and scheduled over a
-`SoundStream`.
+A self-contained **s&box code library** that streams an endless, deterministic song
+(**ska-punk, rock, country, metal, punk or pop**) composed and synthesised from a short shareable
+seed. There are no audio assets; the music is rendered in code and played over a `SoundStream`.
+The same engine runs the web toy at [skafinity](https://github.com/Gamah/skafinity).
 
-This is the sound-generator core of [skafinity](../../) / the Rotaliate music engine, with
-every game-specific dependency (player data, networking) stripped out.
+Two pieces:
 
-It ships as **two pieces** you can mix and match:
-
-- **The object** — `SkafinityPlayer`, a `Component` you drop on a `GameObject`. It generates
-  + streams the music (optionally onto a named mixer channel) and exposes the whole knob set.
-  This is all you need; drive it from the inspector or from code.
-- **The optional panel** — `SkafinityMusicPanel`, a drop-in Razor `PanelComponent` that finds
-  a `SkafinityPlayer` and draws the whole transport as in-game UI — the same board the web
-  widget is, down to the wording. Add it only if you want players driving the music themselves;
-  the engine needs nothing from it.
+- **`SkafinityPlayer`**, a `Component` you drop on a `GameObject`. It renders and streams the music
+  (optionally onto a named mixer channel) and exposes the knob set. This is all you need.
+- **`SkafinityMusicPanel`**, an optional Razor `PanelComponent` that finds a `SkafinityPlayer` and
+  draws the whole transport as in-game UI: the same board as the web widget.
 
 ## Install
 
@@ -26,207 +20,164 @@ Copy the `Skafinity/` folder there:
 ```
 <your-project>/Libraries/Skafinity/
   Skafinity.sbproj
-  skafinity.config.json # baseline house-mix (peak balances) — edit to retune without recompiling
+  skafinity.config.json   # the house mix, read at runtime (see below)
   Code/
-    Engine/            # the composer + subtractive synth, one file per concern. Framework-free
-                       #   and deterministic — MusicGen.cs is the entry point, VibeCodec.cs the
-                       #   base-36 "vibe" encoding behind the shareable seed.
-    SkafinityPlayer.cs # the object: streaming, looping, crossfade, look-ahead, export
-    SkafinityCommands.cs # console commands for driving it in the editor (see below)
     Skafinity.csproj
+    Engine/               # the composer and synthesiser; framework-free. MusicGen.cs is the entry point
+    SkafinityPlayer.cs    # the component: streaming, look-ahead, crossfade, export
+    SkafinityCommands.cs  # console commands (see below)
     UI/
-      SkafinityMusicPanel.razor       # optional drop-in settings board (PanelComponent)
-      SkafinityMusicPanel.razor.scss  # its layout/type tokens
-      SkafinityBoard.cs               # its wording + presentation rules (no s&box types)
-      SkafinitySlider.cs              # its slider, drawn from code (see the note in that file)
-      SkafinityTheme.cs               # its palette — one accent colour (see below)
+      SkafinityMusicPanel.razor       # the optional board
+      SkafinityMusicPanel.razor.scss  # its layout and type
+      SkafinityBoard.cs               # its wording and formatting (no s&box types)
+      SkafinitySlider.cs              # its slider, drawn from code
+      SkafinityTheme.cs               # its palette, derived from one accent colour
 ```
 
-Open the editor once and s&box references the library from your game code automatically. All
-public types live in the `Skafinity` namespace.
+Every public type is in the `Skafinity` namespace.
 
-## Usage — the object
+## The player
 
-Add a **`SkafinityPlayer`** component to a GameObject in your scene. It auto-plays on start.
-To play on the mixer's Music channel, set **`MixerName = "Music"`** (any mixer name; empty =
-default mixer). Everything is tunable from the inspector (grouped: Music, Seed, Output,
-Crossfade, Tempo, Mix, Tone, Feel, Stereo, Instrument, Horns, Genre, Guitars / Keys).
+Add a **`SkafinityPlayer`** to a GameObject; with `AutoPlay` on it starts by itself. Set
+`MixerName` (e.g. `"Music"`) to play on a mixer channel; empty is the default mixer.
 
 ```csharp
 var music = gameObject.Components.Get<SkafinityPlayer>();
 
-// Play a specific shareable seed: "tag:n[:genre][:vibe]" (a bare tag is song 0)
-music.PlaySeed( "bd44ac2a:23" );
+// A shareable seed, "tag:n[:genre][:vibe]". A bare tag is song 0. False (and nothing changes) if it is not a seed.
+music.PlaySeed( "bd44ac2a:23", out string error );
 
-// Walk the infinite sequence
-music.NextSong();          // n+1, crossfades when the current loop runs out
-music.PrevSong();          // n-1
-music.SetN( 100 );         // jump
+// The line
+music.NextSong();          // the next song now
+music.PrevSong();
+music.SetN( 100 );         // jump to timeline position 100
+music.RerollStation();     // a fresh station at song 0; anything pinned stays pinned
+music.SetShuffle( true );  // NEXT jumps to a new station rather than the next song of this one
 
 // Transport
 music.TogglePlay();        // pause / resume, keeping the place in the song
-music.SeekWithin( 30 );    // scrub to 30 s into the playing song
-var at = music.Playhead(); // { Position, Time, Duration, Ratio, Playing } — Duration 0 = not rendered yet
+music.SeekWithin( 30 );    // 30 s into the playing song
+var at = music.Playhead(); // { Position, Time, Duration, Ratio, Playing }; Duration 0 = not rendered yet
 
-// Vibe knobs (the shareable subset of the config)
-music.RerollVibe();                    // throw every knob somewhere new and PIN it, keeping volumes + genre
-music.RerollVibe( includeVolumes: true, includeGenre: true ); // opt-in full shuffle
-music.SetVibe( 0, 0.5f );              // set field 0 of VibeCodec.Fields(genre) from a 0..1 fraction
-music.SetGenre( 1 );                   // pin a genre (re-encodes the vibe so it sticks)
-music.RollGenre();                     // …and hand it back: every song rolls its own again
-music.RollVibe();                      // the same, for the knobs
+// Genre and vibe
+music.SetGenre( 1 );       // pin a genre, keeping the vibe that is playing
+music.RollGenre();         // unpin: every song rolls its own again
+music.RerollVibe();        // pin a new random vibe, keeping genre and volumes
+music.RerollVibe( includeVolumes: true, includeGenre: true );
+music.SetVibe( 0, 0.5f );  // field 0 of VibeCodec.Fields( genre ), from a 0..1 fraction; pins the vibe
+music.RollVibe();          // unpin the vibe
 
-// The line
-music.RerollStation();                 // a fresh random station at song 0; anything pinned stays pinned
-music.SetShuffle( true );              // every NEXT song is a whole new station rather than the next of this one
+string seed = music.CurrentSeed;       // everything resolved: share this and they hear this song
+string line = music.StationSeed;       // only what is pinned: the station keeps rolling the rest
+var cfg     = music.EffectiveConfig(); // the MusicGen.Config of the playing song
+string why  = music.ExplainCurrent();  // what the composer decided for it
 
-string seed = music.CurrentSeed;       // fully resolved — share this and they hear THIS song
-string line = music.StationSeed;       // the seed as it stands — what it leaves rolling keeps rolling
-var cfg     = music.EffectiveConfig(); // the MusicGen.Config currently in effect
-
-// Write the current loop to a WAV under FileSystem.Data
-string file = music.SaveCurrentToFile();
+string file = music.SaveCurrentToFile();            // the playing song as a WAV under FileSystem.Data
+string row  = await music.SaveToFileAsync( 12 );    // any timeline position, rendered if needed
 ```
 
-You can also generate audio without the component, off any thread:
+What a seed pins and what it leaves rolling is in
+[docs/seed-format.md](https://github.com/Gamah/skafinity/blob/master/docs/seed-format.md).
+
+Without the component, the engine renders a song directly:
 
 ```csharp
-// The tag is the PRNG stream, "{station}:{n}". Build it with SeedCodec.SongSeed rather than by
-// hand — it decides the station an empty tag falls back to, and every target must agree.
-string seed = SeedCodec.SongSeed( "mytag", 0 );   // "mytag:0"
+// The composer's PRNG stream for song n of a station. Build it with SeedCodec.SongSeed:
+// it owns the fallback station an empty tag means, and every host must agree on it.
+string tag = SeedCodec.SongSeed( "mytag", 0 );   // "mytag:0"
 
-// One-shot WAV bytes
-byte[] wav = MusicGen.Generate( seed, new MusicGen.Config() );
-
-// Or raw interleaved-stereo 16-bit PCM
-short[] pcm = MusicGen.GenerateSamples( seed, new MusicGen.Config(), out int sampleRate );
+byte[]  wav = MusicGen.Generate( tag, new MusicGen.Config() );
+short[] pcm = MusicGen.GenerateSamples( tag, new MusicGen.Config(), out int sampleRate ); // interleaved stereo 16-bit
 ```
 
-## Usage — the optional panel
+To render a full seed string, parse it with `SeedCodec.TryParse`, put its genre and vibe onto a
+`Config` with `SeedCodec.Apply`, and render `SeedCodec.SongSeed( seed.Tag, seed.N )`.
 
-If you want players to tweak the music in-game, add a **`SkafinityMusicPanel`**:
+### Inspector settings
 
-1. A GameObject with a **`ScreenPanel`** component (the UI root).
-2. A child GameObject with **`SkafinityMusicPanel`** on it.
+| Group | |
+|---|---|
+| **Music** | `Enabled`, `Volume`, `LiveReload` (re-render on a knob change), `MixerName`, `AutoPlay`, `RandomGenreEverySong` / `RandomVibeEverySong` (what rolls per song), `Shuffle` |
+| **Seed** | `Tag`, `StartN`, `Vibe`, `PersistProgress` + `SaveSlot` (resume across sessions) |
+| **Output** | `SampleRate` (32 kHz; the engine's default is 44.1 kHz), `RenderThreads` |
+| **Crossfade** | `Crossfade`, `CrossfadeOverlap`, `AheadCount` (look-ahead depth), `PcmCacheRadius` |
+| **Genre** | `Genre`: 0 Ska-Punk, 1 Rock, 2 Country, 3 Metal, 4 Punk, 5 Pop. Used only while `RandomGenreEverySong` is off; prefer `SetGenre()` at runtime. |
+| Mix / Tone / Feel / Instrument / Horns / Guitars / Keys | The rest of the generator's knobs; see `MusicGen.Config`. |
 
-That's it. The panel auto-finds a `SkafinityPlayer` in the scene (or set its `Player`
-property explicitly). The board's visibility is **host-driven** — it ships no launcher of its
-own, so it imposes nothing on your HUD. Show it by setting `IsOpen` (or calling `Toggle()`)
-from your game; bind that to a hotkey, your pause menu, or your own button. When open it
-offers: prev/play/next over a scrubbable seek bar, volume, the seed box with a **this-song** and
-a **this-station** copy button, a genre dropdown whose Random entry is the way back out of a
-genre, reroll, shuffle, the per-instrument vibe mixer behind a **tinker** button, and a playlist
-you can jump to and export from a row at a time. Every control just calls the player's public
-API, so anything the board does you can do from code too.
+Each knob mirrors a `MusicGen.Config` default and wins for any song without a vibe, so **a value
+that differs from the engine's default overrides the shipped mix**. `SampleRate` is the only one
+meant to. The **Mix** levels are `1.0` because the balance between voices is set in
+`skafinity.config.json`, and a trim here rides on top of it.
 
-**It is the same board as the web widget** (`<skafinity-player>`), deliberately: the two are one
-product, so the wording and the small derived decisions live in `UI/SkafinityBoard.cs` — which has
-no s&box types in it — rather than in either drawing of them.
+## The board
 
-**Re-theming — one colour.** The board is **neutral gray/black out of the box**, because a
-drop-in library shouldn't impose a palette on your world. Give it your own accent and the whole
-palette derives from it:
+1. A GameObject with a **`ScreenPanel`**.
+2. A child GameObject with **`SkafinityMusicPanel`**.
+
+The panel finds a `SkafinityPlayer` in the scene, or set its `Player` property. It ships no
+launcher: show it by setting `IsOpen` or calling `Toggle()` from your own hotkey, menu or button.
+Open, it offers prev/play/next over a scrubbable seek bar, volume, the seed box with this-song and
+this-station copy buttons, a genre dropdown with a Random entry, reroll, shuffle, the
+per-instrument vibe mixer behind a **tinker** button, and a playlist that jumps and exports a row
+at a time. Every control calls the player's public API, so you can build your own UI instead.
+
+**Theming is one colour.** The board is neutral gray/black until you give it an accent, and the
+whole palette derives from it:
 
 ```csharp
-SkafinityTheme.Accent = Color.Parse( "#ff8a3d" );   // any hue; null = back to neutral
+SkafinityTheme.Accent = Color.Parse( "#ff8a3d" );   // null = neutral
 ```
 
-Set it once at startup, or whenever your own theme changes — the panel folds it into its build
-hash, so it re-renders. That is the entire API; there is nothing to override and nothing to edit,
-which matters because **a vendored copy of this library should never be patched** — re-syncing
-would blow the edit away. `UI/SkafinityMusicPanel.razor.scss` keeps only layout, type and radii.
-Or skip the panel entirely and build your own UI against the same `SkafinityPlayer` API.
+Set it at startup or whenever your theme changes; the panel re-renders. There is nothing else to
+override, so a vendored copy never needs patching.
+
+Do not swap in stock `Sandbox.UI` controls: in this panel they lay out and take input but draw
+nothing. See [docs/sbox.md](https://github.com/Gamah/skafinity/blob/master/docs/sbox.md).
 
 ## Console commands
 
-`SkafinityCommands.cs` registers a handful of commands so you can try all of this from the editor
-without writing wiring code first — which you would otherwise have to, since the board has no
-launcher and the accent is a static:
+`SkafinityCommands.cs` lets you try everything from the editor without wiring code. They are
+client-side, like the player. Delete the file if you don't want them shipped.
 
 | Command | |
 |---|---|
-| `skafinity_spawn` | Build a throwaway player + board on a runtime GameObject, so you can try the library **in any scene without authoring one**. Never makes a second of anything — an existing board or player is reused. |
-| `skafinity_despawn` | Remove that rig (and only that rig). |
-| `skafinity_panel` | Open/close the board. **The only way to see it** before you've bound `IsOpen` — and it spawns the rig for you if the scene has no board, so this one command works from cold. |
-| `skafinity_theme <hex\|clear>` | Retint live — exactly what setting `SkafinityTheme.Accent` does. |
-| `skafinity_seed <seed>` | Play `vibe:tag:n`, `tag:n`, a bare `tag`, or `default`. |
-| `skafinity_next` / `skafinity_prev` | Step the sequence. |
-| `skafinity_genre <n>` | Switch genre; a junk index prints the roster. |
-| `skafinity_reroll` | Throw every knob somewhere new and pin it, keeping your genre + volumes. |
-| `skafinity_station` | A fresh random station at song 0; anything pinned stays pinned. |
-| `skafinity_shuffle` | Flip shuffle — whether NEXT is the next song of this station or a new one. |
-| `skafinity_pause` | Pause / resume, keeping the place in the song. |
-| `skafinity_save` | Write the playing song to a `.wav`. |
-| `skafinity_status` | Seed, transport, and whether `skafinity.config.json` actually mounted. |
-| `skafinity_explain` | What the composer decided — tempo, swing, key, changes, voicing, groove, form. |
-
-They're client-side, like the player itself. Delete the file if you don't want them shipped.
-
-## Key settings
-
-| Group | What it does |
-|---|---|
-| **Music** | Master `Enabled` / `Volume`, `LiveReload` (regenerate on knob change), `MixerName`, `AutoPlay`, `RandomGenreEverySong` / `RandomVibeEverySong` (what the seed leaves rolling), `Shuffle` (whether NEXT walks this station or jumps to a new one) |
-| **Seed** | `Tag`, `StartN`, `Vibe` override, `PersistProgress` + `SaveSlot` (resume across sessions) |
-| **Output** | `SampleRate` (32 kHz — below the engine's own default, since a game renders while it draws), `RenderThreads` (synthesis is split across worker threads) |
-| **Crossfade** | `Crossfade` window, `CrossfadeOverlap`, `AheadCount` (look-ahead depth), `PcmCacheRadius` |
-| **Genre** | `Genre` — 0 Ska-Punk · 1 Rock · 2 Country · 3 Metal · 4 Punk · 5 Pop. Prefer `SetGenre()` at runtime; a `Vibe` carries its own genre and otherwise wins. |
-| Tempo / Mix / Tone / Feel / Stereo / Instrument / Horns / Guitars / Keys | The full generator knob set — see `MusicGen.Config` |
-
-Every knob here mirrors a `MusicGen.Config` default, and the inspector value wins for any song
-without a vibe — so **a value that differs from the engine's default is this component overriding
-the shipped mix**. `SampleRate` is the only one meant to. The per-instrument levels in **Mix** are
-`1.0` deliberately: the baseline balance between voices is set in `skafinity.config.json` below,
-and a trim here rides on top of it.
+| `skafinity_spawn` | Build a player and board on a runtime GameObject, in any scene. Reuses an existing board or player rather than making a second. |
+| `skafinity_despawn` | Remove what `skafinity_spawn` built, and nothing else. |
+| `skafinity_panel` | Open/close the board, spawning one if the scene has none. |
+| `skafinity_theme <hex\|clear>` | Set `SkafinityTheme.Accent` live. |
+| `skafinity_seed <seed>` | Play `tag:n[:genre][:vibe]` or a bare `tag`; `default` returns to the default station. |
+| `skafinity_next` / `skafinity_prev` | Step the line. |
+| `skafinity_genre <n>` | Pin a genre; an out-of-range index prints the roster. |
+| `skafinity_reroll` | Pin a new random vibe, keeping genre and volumes. |
+| `skafinity_station` | A fresh station at song 0; anything pinned stays pinned. |
+| `skafinity_shuffle` | Toggle shuffle. |
+| `skafinity_pause` | Pause / resume. |
+| `skafinity_save` | Write the playing song to a `.wav` in the data folder. |
+| `skafinity_status` | Seed, transport, theme, and whether `skafinity.config.json` mounted. |
+| `skafinity_explain` | What the composer decided for the playing song. |
 
 ## House-mix config
 
-`skafinity.config.json` (next to `Skafinity.sbproj`) tunes the **baseline mix** — the per-voice
-peak balances, kit presence, and **stereo width** that sit *under* the seed's vibe.
-`SkafinityPlayer` reads it at startup (`FileSystem.Mounted`) and overlays its `advanced` block
-onto every generated config, so you can re-balance the kit/instruments or retune the width by
-editing one JSON file instead of recompiling:
+`skafinity.config.json` (next to `Skafinity.sbproj`) sets the **baseline mix** under every song:
+kit presence, per-voice balances, stereo width and double-tracking, reverb scale, and how far each
+genre's own mix profile is pushed. `SkafinityPlayer` reads it from `FileSystem.Mounted` at startup
+and overlays its `advanced` block onto every config, so the mix retunes without a recompile:
 
 ```json
-{ "advanced": { "TomBalance": 0.78, "HatBalance": 0.407, "BassBalance": 0.733, "WidthBacking": 0.5, "WidthLead": 1.0 } }
+{ "advanced": { "KitPresence": 2.35, "HatBalance": 0.288, "PanAmount": 1.0, "WidthBacking": 0.5 } }
 ```
 
-Keys match `MusicGen.Config` field names 1:1 (see `VibeCodec.AdvancedFields`); unknown keys are
-ignored and values are clamped per field. These are **not** vibe knobs — they shape the house
-mix, not a song's shareable identity, so they never appear in the seed or the panel's sliders.
-This is the *same* file the web toy uses (the web build copies it from here), so both stay in
-sync. Missing/invalid file → the engine's built-in defaults.
-
-## Stereo image
-
-The mix is panned across the field rather than summed to centre. The kit is placed like a real
-drumset — hats left, ride right, toms spread by pitch (rack → left, floor → right), the two
-crashes split L/R (side chosen per song) — and every non-drum voice is **double-tracked**: two
-slightly-detuned, independently-phased takes panned apart, so the width comes from genuine
-decorrelation, not a mono signal copied to both channels. Bass stays centred for a tight low
-end. The `STEREO WIDTH` vibe knob (`Config.PanAmount`) is a 0–1 master that scales the whole
-image — the drum spread and the double-tracking amount — from full down to mono. The
-double-tracking knobs (`DoubleTrack`, `WidthBacking`, `WidthLead`, `WidthDetune`,
-`WidthDelayMs`, `WidthJitterMs`, `WidthAmpVar`, `WidthCutoffVar`) live in the house-mix config
-above — tune them without a rebuild.
+Keys are `MusicGen.Config` field names, and the accepted set is `VibeCodec.AdvancedFields`;
+unknown keys are ignored and values are clamped per field. These are not vibe knobs: they never
+appear in the seed or on the board. A missing or invalid file leaves the engine's defaults.
+`skafinity_status` reports whether it loaded. The web toy uses the same file.
 
 ## Determinism
 
-Same seed → same song, on every machine. The generator uses a portable `xmur3` → `mulberry32`
-PRNG with a fixed call order (all 32-bit unsigned wrapping arithmetic). The PRNG seed string is
-`"{station}:{n}"`, where the station is the tag trimmed and lower-cased, or `"rotaliate"` when
-it's empty — build it with `VibeCodec.SongSeed` rather than by hand, since that fallback is part
-of what song an untagged seed *is*. Composition is the must-match part; the `Vibe` string
-overrides the subset of knobs `VibeCodec` covers, the rest come from `MusicGen.Config` defaults.
-
-`VibeCodec` is **genre-aware and append-only**. The vibe string is `[genre char][globals]
-[instrument grid]`, the grid reserving up to 8 instruments × the WIRE columns at fixed positions
-(`1 + globals + i*WireColumns + (c - WireFirstColumn)`). The globals block is currently empty and
-column 0 (VOLUME) never travels — a listener's levels are a local preference, not part of the song
-— so every char in a seed is a knob somebody can hear. Each of the six genres has its own
-instrument grid; `Fields(genre)` is the per-genre list the UI iterates. Never reorder or remove —
-only append instrument slots or columns — or existing shared seeds change meaning.
+The same seed renders the same song on every machine running the same build of the library.
+Across versions the audio a seed renders can change. The seed format and the vibe grid are in
+[docs/seed-format.md](https://github.com/Gamah/skafinity/blob/master/docs/seed-format.md).
 
 ## License
 
-Inherits the repository license (see `../../LICENSE`).
+The repository license: [LICENSE](https://github.com/Gamah/skafinity/blob/master/LICENSE).
