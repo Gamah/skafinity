@@ -80,16 +80,16 @@ check('the dim alpha matches the C#', csAlpha('TextDim') === 0.7, String(csAlpha
   check('dark text-dim == Rgba(Mix(hue, 0.72), 0.7)', dark['--_ska-text-dim'] === rgba(mix(a, fromCs.dim.f), 0.7));
 }
 
-// ── The edge tokens come from the panel's scss, reflected onto the mode's ink ──
+// ── The edge tokens come from SkafinityTheme's neutral edges, reflected onto the mode's ink ──
 {
-  const scss = readFileSync(new URL('../sbox-library/Skafinity/Code/UI/SkafinityMusicPanel.razor.scss', import.meta.url), 'utf8');
-  const scssAlpha = (name) => {
-    const m = new RegExp(`\\$${name}:\\s*rgba\\(255,255,255,([0-9.]+)\\)`).exec(scss);
+  const csEdge = (name) => {
+    const prop = name[0].toUpperCase() + name.slice(1);
+    const m = new RegExp(`\\b${prop}\\s*=>\\s*White\\(\\s*([0-9.]+)f\\s*\\)`).exec(cs);
     return m ? parseFloat(m[1]) : null;
   };
   for (const name of Object.keys(EDGES)) {
-    const a = scssAlpha(name);
-    check(`edge alpha $${name} matches the panel scss`, a === EDGES[name], `scss ${a} vs JS ${EDGES[name]}`);
+    const a = csEdge(name);
+    check(`edge alpha ${name} matches SkafinityTheme.cs`, a === EDGES[name], `C# ${a} vs JS ${EDGES[name]}`);
   }
   const dark = derivePalette('#2f9450', 'dark');
   const light = derivePalette('#2f9450', 'light');

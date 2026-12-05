@@ -30,7 +30,7 @@ export const FACTORS = {
   dim: 0.72,    // labels, secondary ink   (Mix)
 };
 
-// Alphas of the neutral edge tokens, lifted from SkafinityMusicPanel.razor.scss. There they are
+// Alphas of the neutral edge tokens, lifted from SkafinityTheme.cs. There they are
 // white-over-black constants; here they ride on the mode's ink (white on a dark board, black on a
 // light one) so a border stays a border rather than vanishing into the page.
 export const EDGES = { edge: 0.12, rule: 0.10, hover: 0.35, pick: 0.85, busy: 0.55, surface: 0.07 };

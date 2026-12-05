@@ -1,6 +1,6 @@
 # s&box
 
-The s&box-only half of the library: `SkafinityPlayer`, the console commands, the Razor board,
+The s&box-only half of the library: `SkafinityPlayer`, the console commands, the painted board,
 and what the whitelist and the static usings do to `Code/Engine/` on a build that cannot be run here.
 
 **Keep the engine surface the s&box side uses stable.** That surface is `MusicGen.{Config, Channels,
@@ -31,14 +31,10 @@ the game playing the old number while the web plays the new one, with nothing to
 shipped song, and it has to say why** — `SampleRate` is the one that legitimately does. Diff the two
 lists after any `Config` retune; it is a grep, and it is the only check this target gets.
 
-**The panel's palette is runtime, not SCSS.** A consuming game vendors this library and must not
-patch the vendored copy, so a compile-time `$accent` could never be its colour. `SkafinityTheme`
-derives the whole palette from one `Accent` (unset = neutral gray/black) and the `.razor` binds it
-as inline `style=` values. The split that keeps it working: **the razor sets fills and themed text,
-the stylesheet owns every border**, because a `:hover` rule in a stylesheet cannot be relied on to
-beat an inline `background-color`. That is why hover feedback is a border rather than a fill, and
-why the accent must be folded into `BuildHash` — inline styles only re-render when the panel
-rebuilds.
+**The board's palette is runtime.** A consuming game vendors this library and must not patch the
+vendored copy, so a compile-time colour could never be its own. `SkafinityTheme` derives the whole
+palette from one `Accent` (unset = neutral gray/black) and the board reads it every frame it draws.
+Fills and text are themed; borders are neutral white alphas, so hover feedback is a border.
 
 **s&box compiles `Engine/` against an API WHITELIST, and that is a second way the shared source
 can fail on a build we cannot run.** `(int[])a.Clone()` — the obvious way to copy an array — is
@@ -72,24 +68,45 @@ are not.
 `SkafinityPlayer.cs` is the s&box playback driver: `SoundStream`, the infinite `tag:n` timeline,
 look-ahead and crossfade. Its web counterpart is `web/player.js`.
 
-`UI/SkafinityMusicPanel.razor` (with its `.scss`) is an optional drop-in `PanelComponent` that finds
-a `SkafinityPlayer` and draws the whole transport as in-game UI. It is drawn against
-`<skafinity-player>` as its design, so it is the same product: prev/play/next with a scrubbable seek
-bar, the seed box with this-song/this-station copy, a genre dropdown with a Random entry, reroll,
-shuffle, the per-instrument vibe mixer behind a TINKER button, and a playlist that jumps and exports
-per row.
+`UI/SkafinityMusicPanel.cs` is an optional drop-in `PanelComponent` that finds a `SkafinityPlayer`
+and draws the whole transport as in-game UI. It is drawn against `<skafinity-player>` as its design,
+so it is the same product: prev/play/next with a scrubbable seek bar, the seed box with
+this-song/this-station copy, a genre picker with a Random entry, reroll, shuffle, the per-instrument
+vibe mixer behind a TINKER button, and a playlist that jumps and exports per row.
 
-`UI/SkafinitySlider.cs` is the board's slider, built and painted from C# because **a stock
-`Sandbox.UI` control cannot be drawn in this panel.** `SliderControl` is built and takes the mouse,
-but every panel inside it sits at zero height: the base addon's stylesheet does not reach this UI,
-and neither a rule nor an inline style can cross into another component's insides to size them.
-It is not slider-specific — a stock `SwitchControl` is equally invisible. **Do not reach for a stock
-`Sandbox.UI` component here; it lays out, accepts input, and draws nothing, with no error anywhere.**
+**The board has no markup, no stylesheet and no stock `Sandbox.UI` control.** A library's panels
+are not reached by the base addon's stylesheet, so a stock control (`SliderControl`, `TextEntry`,
+`DropDown`, a tooltip) lays out, takes input and draws nothing, with no error anywhere; and a
+library `.scss` is not shipped to a client that joins a game. So every panel is built in C# with its
+`Style` set in code, and draws itself with the engine's `Painter` (`UI/Paint/`, namespace
+`Skafinity.Paint`). The engine still does layout and hit-testing.
+
+What the painted layer is built around:
+
+- **Drawing contributes nothing to layout.** A widget whose size follows its content measures it
+  (`Look.Measure`) in `Sync`, which the board calls on every painted panel each frame, and writes
+  the size into its `Style`. A text rect narrower than its text ellipsises; one shorter than a line
+  box draws nothing.
+- **Layout pixels, not device pixels.** `PaintPanel.OnDraw` scales the painter by `ScaleToScreen`
+  so a `Paint` override works in the unit its `Style` is written in. Text is laid out at device
+  scale regardless [SOURCE], so it goes through `PaintPanel.DrawText`.
+- **The tree is built once and reads state as it draws**, so there is no `BuildHash`. Only the knob
+  grid is rebuilt, when the genre it lays out changes, and never while a press is held inside it:
+  a click is a press and a release on the same panel, and a rebuild between them swallows it.
+- **Typed input is the engine's focus route** [SOURCE: `Panel.Input.cs`, `InputEventQueue.cs`]. A
+  `PaintTextBox` accepts focus; the input queue hands the focused panel characters, keys, and on
+  Ctrl+V the OS clipboard through `OnPaste`. Ctrl+C asks `GetClipboardValue`. Game code has no
+  other clipboard read, so the board has copy buttons and no paste button.
+- **`PaintChoice` is a row of buttons when they fit and a dropdown when they do not.** It takes its
+  row's slack and never sizes itself from its mode, so its width cannot flip the mode it draws in.
+  The open list and the tooltips are drawn by `PaintOverlay`, the board's last child.
+- **Only the board claims the pointer, and only while open.** The engine shows the cursor, and
+  takes mouselook away, while any visible panel has `PointerEvents.All`.
 
 `UI/SkafinityBoard.cs` holds the board's presentation rules with no widget toolkit in them: every
-user-visible string, the m:ss and percent formatting, the playlist row's state word, and the vibe
+user-visible string, the m:ss formatting, the playlist row's state word, and the vibe
 field → grid layout. The web keeps its own copy of these rules. The file stays free of `Sandbox.*`
-so it can move under `Engine/` without a rewrite. Layout is not shared: Razor and the DOM lay out
+so it can move under `Engine/` without a rewrite. Layout is not shared: the painted board and the DOM lay out
 differently enough that a common row description would be the worse of both.
 
 `UI/SkafinityTheme.cs` is the panel's palette, derived at runtime from one `Accent` colour so a

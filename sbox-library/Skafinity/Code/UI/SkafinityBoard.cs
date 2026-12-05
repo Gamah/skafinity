@@ -9,7 +9,7 @@ namespace Skafinity;
 /// fields fall into a grid. Everything here is a pure function of engine state.
 /// </summary>
 /// <remarks>
-/// <para>This exists because the same board is drawn twice — once as a Razor panel here, once as
+/// <para>This exists because the same board is drawn twice — once as the painted board here, once as
 /// <c>web/skafinity-element.js</c> — and the half that drifts between two drawings of one design is
 /// never the layout, it is the wording and the small derived decisions: which button is disabled,
 /// what a row says when nothing is cached, whether a knob repeats its column's name. Those are
@@ -113,9 +113,6 @@ public static class SkafinityBoard
 		return $"{t / 60}:{(t % 60):00}";
 	}
 
-	/// <summary>A 0..1 fraction as a CSS width.</summary>
-	public static string Percent( float f ) => $"{(int)MathF.Round( Math.Clamp( f, 0f, 1f ) * 100 )}%";
-
 	/// <summary>Genre name for an id, or "?" — a UI drawing a row for a genre the engine does not
 	/// have should show that rather than throw.</summary>
 	public static string GenreName( int g ) =>
@@ -144,14 +141,12 @@ public static class SkafinityBoard
 		public const string PlayTitle = "Play / Pause";
 		public const string Next = "⏭";
 		public const string NextTitle = "Next song";
-		/// <summary>Ends in the hash on purpose — see <see cref="Hash"/>.</summary>
 		public const string NowPlaying = "now playing #";
-		/// <summary>A number sign, ALONE, as its own label.</summary>
-		/// <remarks>A label whose text is LONGER than one character and begins with <c>#</c> is a
-		/// localisation token: the engine looks the rest up as a phrase and renders what comes back,
-		/// so <c>#24</c> silently becomes <c>24</c>. That is why no label here is built as "#" plus a
-		/// number — the hash either ends the text before it, or stands alone in a panel of its own,
-		/// where the length rule leaves it untouched.</remarks>
+		/// <summary>The number sign a playlist row puts before its song's index.</summary>
+		/// <remarks>Safe to draw as <c>"#" + n</c> only because the board draws with the
+		/// <c>Painter</c>. A <c>Sandbox.UI.Label</c> whose text is longer than one character and
+		/// begins with <c>#</c> is a localisation token, so <c>#24</c> in a label renders as whatever
+		/// the phrase <c>24</c> looks up to [SOURCE: sbox-public <c>Label.cs</c>].</remarks>
 		public const string Hash = "#";
 		public const string Volume = "vol";
 		public const string SeekTitle = "Seek within this song";

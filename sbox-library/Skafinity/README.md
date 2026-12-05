@@ -9,7 +9,7 @@ Two pieces:
 
 - **`SkafinityPlayer`**, a `Component` you drop on a `GameObject`. It renders and streams the music
   (optionally onto a named mixer channel) and exposes the knob set. This is all you need.
-- **`SkafinityMusicPanel`**, an optional Razor `PanelComponent` that finds a `SkafinityPlayer` and
+- **`SkafinityMusicPanel`**, an optional `PanelComponent` that finds a `SkafinityPlayer` and
   draws the whole transport as in-game UI: the same board as the web widget.
 
 ## Install
@@ -27,14 +27,14 @@ Copy the `Skafinity/` folder there:
     SkafinityPlayer.cs    # the component: streaming, look-ahead, crossfade, export
     SkafinityCommands.cs  # console commands (see below)
     UI/
-      SkafinityMusicPanel.razor       # the optional board
-      SkafinityMusicPanel.razor.scss  # its layout and type
-      SkafinityBoard.cs               # its wording and formatting (no s&box types)
-      SkafinitySlider.cs              # its slider, drawn from code
-      SkafinityTheme.cs               # its palette, derived from one accent colour
+      SkafinityMusicPanel.cs  # the optional board
+      SkafinityBoard.cs       # its wording and formatting (no s&box types)
+      SkafinityTheme.cs       # its palette, derived from one accent colour
+      Paint/                  # the board's painted widgets
 ```
 
-Every public type is in the `Skafinity` namespace.
+The player, the board and the theme are in the `Skafinity` namespace; the board's widgets are in
+`Skafinity.Paint`, so nothing of the board's lands in a namespace your game imports.
 
 ## The player
 
@@ -117,7 +117,7 @@ meant to. The **Mix** levels are `1.0` because the balance between voices is set
 The panel finds a `SkafinityPlayer` in the scene, or set its `Player` property. It ships no
 launcher: show it by setting `IsOpen` or calling `Toggle()` from your own hotkey, menu or button.
 Open, it offers prev/play/next over a scrubbable seek bar, volume, the seed box with this-song and
-this-station copy buttons, a genre dropdown with a Random entry, reroll, shuffle, the
+this-station copy buttons, a genre picker with a Random entry, reroll, shuffle, the
 per-instrument vibe mixer behind a **tinker** button, and a playlist that jumps and exports a row
 at a time. Every control calls the player's public API, so you can build your own UI instead.
 
@@ -128,11 +128,12 @@ whole palette derives from it:
 SkafinityTheme.Accent = Color.Parse( "#ff8a3d" );   // null = neutral
 ```
 
-Set it at startup or whenever your theme changes; the panel re-renders. There is nothing else to
-override, so a vendored copy never needs patching.
+Set it at startup or whenever your theme changes; the board draws with it from the next frame.
+There is nothing else to override, so a vendored copy never needs patching.
 
-Do not swap in stock `Sandbox.UI` controls: in this panel they lay out and take input but draw
-nothing. See [docs/sbox.md](https://github.com/Gamah/skafinity/blob/master/docs/sbox.md).
+The board has no markup and no stylesheet: every panel is built in code and drawn with the engine's
+`Painter`, so there is no `.scss` to ship to joining clients. See
+[docs/sbox.md](https://github.com/Gamah/skafinity/blob/master/docs/sbox.md).
 
 ## Console commands
 
