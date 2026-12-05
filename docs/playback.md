@@ -13,7 +13,10 @@ un-namespaced storage key belongs above it, not in it, and `test/player.mjs` ass
   (the form is `SongForm`, `docs/composition.md`). PCM stays in wasm memory and comes back as a
   MemoryView that is valid only synchronously, so it is copied into two `Float32Array`s at once.
 - Each song becomes an `AudioBuffer` that **plays once** (`LOOPS_PER_SONG` = 1, `src.loop = false`),
-  then **equal-power crossfades** into the pre-rendered next song on the timeline.
+  then **equal-power crossfades** into the pre-rendered next song on the timeline. The PCM is
+  **copied into it in time-budgeted slices** (`_onRender`), because one whole-song
+  `copyToChannel` stalls the host page at every song boundary. While it copies, the claim is
+  already released and `landing` is what keeps the index from re-rendering.
 - **Look-ahead:** `AHEAD_COUNT` songs are kept pre-rendered by a pool of **Web Workers**, each its
   own runtime instance, so a render never janks the UI.
 - `n` is persisted in the namespaced store so playback resumes.
