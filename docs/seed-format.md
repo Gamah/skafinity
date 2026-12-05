@@ -15,14 +15,12 @@ precisely the thing two people have to agree about, and two parsers eventually d
   `Gamah` and ` gamah ` are one station rather than three, and an empty tag is the fixed word
   `rotaliate` (`SeedCodec.Station`). That fallback is load-bearing on both targets: a host that
   spells it differently plays a different song from the same seed.
-- **`n`** — the song index in that station's endless line, and it keeps the job it has always had:
-  **Prev/Next are `n±1`**, the look-ahead queue walks an ordered timeline of them, and `n` is what
+- **`n`** — the song index in that station's endless line. **Prev/Next are `n±1`**, the look-ahead queue walks an ordered timeline of them, and `n` is what
   lets you go back to a song fifty ago that nothing anywhere remembers — no history is stored,
   because none has to be. Optional in the string: a bare `tag` is song 0 of that station, which is
   how you go somewhere new by typing a word.
-- **`genre`** — one hex char. One is enough until there are more than 16 genres, at which point it
-  becomes two; that is a straightforward future change, not something to design for now.
-- **`vibe`** — exactly `VibeCodec.VibeLength` hex chars (36 today). Anything else is an error.
+- **`genre`** — one hex char.
+- **`vibe`** — exactly `VibeCodec.VibeLength` hex chars (36). Anything else is an error.
 
 The two optional parts are told apart by **length**, so their order does not matter: one char is a
 genre, a full-width string is a vibe.
@@ -44,8 +42,7 @@ Genre and vibe roll from **separate PRNG streams** (`SeedCodec.GenreSeed` / `Vib
 the composer's own `SongSeed`), so pinning one never moves the other: pin a vibe and the station
 plays the genres it always did.
 
-**Old seeds break.** That is the standing rule for this repo (see the top of `PLAN.md`) — there is
-no back-compat shim and none is wanted.
+**Old seeds break.** There is no back-compat shim and none is wanted (see `CLAUDE.md`).
 
 ## Nothing degrades
 
@@ -54,7 +51,7 @@ the music playing, arriving from a link it leaves the widget silent. There is de
 "apply the part I understood" path — half a seed is a song nobody asked for, and the person who
 sent the link has no way to find out it landed wrong.
 
-## The vibe is ONE GLOBAL GRID (`VibeCodec`)
+## The vibe is one global grid (`VibeCodec`)
 
 ```
 [voice 0 cols 1..4][voice 1 cols 1..4]…      one hex digit per cell
@@ -67,7 +64,7 @@ pair that no genre may redefine.
 
 That is what makes a vibe portable, and portability is the whole reason for the shape: pin a vibe,
 let the genre roll, and each song reads the same 36 numbers through whatever band it happens to be.
-A per-genre grid — which is what this used to be — would make a pinned vibe nonsense the moment the
+A per-genre grid would make a pinned vibe nonsense the moment the
 genre changed under it.
 
 A genre chooses only **which cells it shows as sliders and what to call them**. Ska's `LEAD` is the
@@ -75,8 +72,8 @@ MELODY voice and pop's `LEAD` is the LEAD GTR voice; pop's `SYNTH` is rock's KEY
 DISTORTION cell on both of its voices because its voice code runs them clean. A hidden cell still
 travels — every vibe is full width — so a genre change hears what was already there.
 
-Everything a genre *sounds* like lives in its voice code and in `GenreProfile`. Guitar.cs and
-Lead.cs already offset the drive per genre, which is why the knob's range does not need to.
+Everything a genre *sounds* like lives in its voice code and in `GenreProfile`. Guitar.cs, Lead.cs
+and Keys.cs offset the drive per genre, which is why the knob's range does not need to.
 
 - **The wire carries a normalised level** (0..15 over the cell's own range), not a raw value. Same
   fraction of travel, whatever the genre.
@@ -84,14 +81,14 @@ Lead.cs already offset the drive per genre, which is why the knob's range does n
   and overlaid after the seed (`VibeCodec.ReadVolumes`/`ApplyVolumes`).
 - **Lossy but stable**: `Encode(Apply(s)) == s` for any valid `s`, in every genre.
 - **Growing the grid is a format break**, not an append: a voice or a fifth column changes
-  `VibeLength` and invalidates every shared vibe. There is no append room left, on purpose — the
-  old format's append-only rule bought back-compat nobody wanted and cost a genre-shaped wire.
+  `VibeLength` and invalidates every shared vibe. There is no append room, on purpose: an
+  append-only rule buys back-compat nobody wants and costs a genre-shaped wire.
 
 The JS UI reads the field list — each field's `voice`, `column`, name and range — straight from the
 wasm exports (`VibeFieldName/Min/Max/IsInt/Voice/Column/Choices`, genre-parameterised) and lays the
 matrix out generically. There is no second field table: edit `VibeCodec.cs`.
 
-## Shuffle is about the LINE, not the knobs
+## Shuffle is about the line, not the knobs
 
 "A different vibe every song" needs no switch — it is what a seed with nothing pinned already does.
 The shuffle toggle answers a different question: whether **next** means the next song of this

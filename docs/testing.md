@@ -18,9 +18,8 @@ information, never a failure to be argued with. The matrix renders at 22.05 kHz
 (`Program.MatrixRate`), so **changing that constant invalidates every recorded hash** — the
 file's header says so too.
 
-**The harness is render-bound, so keep it that way deliberately.** It runs in ~25 s; it took
-8m18s before the work that got it here, and every second of that was synthesis. Four rules keep
-a new check from undoing it:
+**The harness is render-bound, so keep it that way deliberately.** Four rules keep a new check
+from slowing it:
 
 - **Render at the lowest rate the check can answer at.** Nothing here listens. Determinism, the
   digest tripwire, "does this knob change the song", the WAV header — none of them get a truer
@@ -36,51 +35,43 @@ a new check from undoing it:
   slowest one.
 - **Soloing a voice costs one voice.** The mix mutes by amplitude, so a soloed render still
   *carries* every other voice's events; `RenderPitchedRange` skips the silent ones and the kit
-  voices return early when `_drumGain` is 0. That is what makes the 40-odd solo renders behind
-  the mix-balance checks affordable — don't reintroduce a path that renders them at zero gain.
+  voices return early when `_drumGain` is 0. That is what makes the solo renders behind the
+  mix-balance checks affordable — don't reintroduce a path that renders them at zero gain.
 
-The per-section wall clock prints at the end of every run. When the harness gets slow again, that
-table says where, and it has been wrong to guess before.
+The per-section wall clock prints at the end of every run; read it rather than guess where the
+time goes.
 
-**Three diagnostics answer "why does this song sound wrong", and all of them beat arguing by ear:**
+**Four diagnostics answer "why does this song sound wrong".**
 
 - `-- --seed tag:n[:genre][:vibe]` prints what the composer decided for that seed: the decoded knobs, the
   tempo and swing (flagging a shuffle), key, changes, voicing, groove, figure lengths, tune
   lengths, ending style, and the form with each section's energy/feel/key **and which cymbal its
-  hand is on**. That last column exists because a listening note about a cymbal is ambiguous three
-  ways and the repairs differ: the ride's level, the crash's level, and a section on the hats where
-  neither applies. It is drawn per SECTION against the song's ride preference, so nothing about the
-  genre or the knobs predicts it — a country song with ride pref 0.11 came back hats on all eight
-  sections, which said the ring being complained about was the section-boundary CRASH before a
-  single constant was touched.
+  hand is on**. That last column exists because a note about a cymbal is ambiguous three ways and
+  the repairs differ: the ride's level, the crash's level, and a section on the hats where neither
+  applies. It is drawn per SECTION against the song's ride preference, so nothing about the genre
+  or the knobs predicts it.
 - `-- --grid [genre]` prints, per voice, how often it lands on a bar line and how far its onsets
   sit from the song's own sixteenth grid (swing and tempo curve included). **A gesture written in
-  TICKS scales with tempo** — country's strum spread was "a couple of ticks per string", which is
-  5 ms at metal tempo and 75 ms at country's, i.e. a guitar audibly out of time. Anything physical
-  rather than musical (a strum spread, the kit's push/lay-back) belongs in milliseconds/samples;
-  the suite asserts every voice stays on the grid.
+  TICKS scales with tempo**, so anything physical rather than musical (a strum spread, the kit's
+  push/lay-back) belongs in milliseconds/samples; the suite asserts every voice stays on the grid.
 - `-- --score tag:n[:genre][:vibe] [fromBar] [toBar]` prints the SCORE: every voice's onsets over a range of
-  bars, at `bar.beat`, with their MIDI pitches and the section + chord each bar is on. **A
-  listening note is always about a moment** ("it goes wrong on the 48th beat"), and the other two
-  answer whole-song questions — this is the one that reads that moment. It found the pre-chorus
-  section-wide displacement (since removed) by putting the guitar at 1.25/1.75/2.25 next to a
-  bass and a lead at 1.00/2.00.
-  Double-tracking emits two takes ~9 ms apart, so adjacent near-identical rows are one note.
+  bars, at `bar.beat`, with their MIDI pitches and the section + chord each bar is on. The other
+  two answer whole-song questions; this one reads a moment ("it goes wrong on the 48th beat").
+  Double-tracking emits two takes a few ms apart, so adjacent near-identical rows are one note.
 
-- `-- --stats [N]` is the fourth, and it is the only one that asks about a GENRE rather than a
-  song: it sweeps N songs per genre (default 500, ~65 s) and prints how many distinct rhythm
-  sections the genre can produce, how many forms, how hard each pair of voices agrees about where
-  the beat is, and what shape every tune has. It is a DIAGNOSTIC — not in the section list, not in
-  CI, not in blessing — because the questions it answers are only visible across hundreds of songs,
-  which is exactly why they survived so long. **Run it before a change and after it, and diff.**
+- `-- --stats [N]` is the only one that asks about a GENRE rather than a song: it sweeps N songs
+  per genre (default 500) and prints how many distinct rhythm sections the genre can produce, how
+  many forms, how hard each pair of voices agrees about where the beat is, and what shape every
+  tune has. It is a DIAGNOSTIC — not in the section list, not in CI, not in blessing — because the
+  questions it answers are only visible across hundreds of songs. **Run it before a change and
+  after it, and diff.**
 
-  **The kit has TWO counts and only one of them is a state.** `--stats` prints *planned* kits (the
+  **The kit has two counts and only one of them is a state.** `--stats` prints *planned* kits (the
   kick/snare/cymbal patterns the composer handed the bar loop) and *played* kits (the onsets that
-  came out). Played was already 3.8–4.6 per song when the groove was a per-song constant, because
-  the per-bar ghost roll and the fill handover sit between the two — a stochastic ghost is not a
-  state, and reading that line as one would have declared the whole drums branch finished before it
-  started. Planned is the number that went 1.00 → 3.8–5.0. The same trap applies to anything else
-  measured "as played": ask whether the variation is a decision or a die.
+  came out). The per-bar ghost roll and the fill handover sit between the two, so played varies
+  even under a constant groove — a stochastic ghost is not a state. Planned is the number that
+  measures groove variety. The same trap applies to anything else measured "as played": ask
+  whether the variation is a decision or a die.
 
   **It records rather than re-derives, and that is load-bearing.** Every onset it counts was
   written down by the voice that played it (`Engine/PlanTrace.cs`, attached with
@@ -93,19 +84,18 @@ table says where, and it has been wrong to guess before.
   The cost is that a song genuinely composes, so the sweep runs at 8 kHz — every number is a tick
   or a count, so the rate is a straight multiplier on cost and reaches nothing else.
 
-**THE CONVERGENCE RULE, and it governs any work on how the parts fit together.** The failure mode
-of every fix in this area is the exact opposite of the defect: parts that ignore each other is
-today's problem, and **parts that all play the same rhythm is worse**, and it will not read as a
-regression on any single listen. Same for the tune — a wider vocabulary, overdone, makes every tune
-reach the same average. So the acceptance rule is always **the distinctness numbers go UP and the
-agreement numbers do not move much**, both off `--stats`, before and after. Ska's comp-on-snare
-sitting at 14% is the single sharpest tell there is: if the skank starts landing on the backbeat,
-something has overridden the genre.
+**The convergence rule governs any work on how the parts fit together.** The failure mode of a fix
+here is the opposite of the defect: parts that ignore each other are bad, and **parts that all play
+the same rhythm is worse**, and it will not read as a regression on any single listen. Same for
+the tune — a wider vocabulary, overdone, makes every tune reach the same average. So the acceptance
+rule is always **the distinctness numbers go up and the agreement numbers do not move much**, both
+off `--stats`, before and after. Ska's comp-on-snare rate is the sharpest tell: if the skank starts
+landing on the backbeat, something has overridden the genre.
 
 **A suite check that costs a composed song is a budget decision, not a free assertion.** The
-harness is render-bound and the structural checks are not — plan-only checks over 240 songs put 35
-seconds on a 25-second harness for assertions that render nothing. `MusicGen.DrawForm` is static
-and takes its profile for exactly this reason. Prefer arithmetic over the tables; where a check
+harness is render-bound and the structural checks are not, yet plan-only checks over hundreds of
+songs still cost real time for assertions that render nothing. `MusicGen.DrawForm` is static and
+takes its profile for exactly this reason. Prefer arithmetic over the tables; where a check
 genuinely needs a composed song, one plan per song and never two (the second is re-testing
 determinism, which its own section owns).
 
@@ -119,38 +109,33 @@ numbers and they go stale when the part they were tuned for is replaced. The sui
 outcome — comp under the kit, lead not dominating, bass present, and silence when every voice is
 muted.
 
-**A per-song NUANCE BAND outranks the preset it varies, and editing the preset is a silent no-op.**
+**A per-song nuance band outranks the preset it varies, and editing the preset is a silent no-op.**
 The kit draws `_hatTone`/`_footTone`/`_kickTone`/the cymbals per song out of `KitNuance` bands
 (`Compose.cs`), overriding the `HatTone.Default`-style presets field by field. So "the open hat
 rings too long" is `KitNuance.OpenHatDurMin/Max`, not `HatTone.Default.openDur` — a change to the
 latter compiles, reads correctly, and moves nothing a listener hears. **The digests are what catch
-it**: a deliberate audible change that leaves every hash untouched has not happened. Treat an
-unmoved digest after an intended timbre edit as a failed edit, not as a lucky no-op.
+it**: treat an unmoved digest after an intended timbre edit as a failed edit.
 
-**But `--levels` is ONE SEED PER GENRE, and a single seed varies about 4 dB around its target** (the
-suite's own ceiling is written to allow for exactly that). So the tool answers "did this change move
-the mix", not "is this voice at 2.0 dB" — a sub-dB gap between two runs is a different song, not a
-level. Chasing one is fitting noise and calling it a measurement, and it reads as a measurement
-afterwards, which is worse than not having done it. Act on a *mechanism* — a voice that now rings
-four times longer, a part that plays twice as often — and size the fix by that mechanism.
+**`--levels` is one seed per genre, and a single seed varies about 4 dB around its target** (the
+suite's own ceiling allows for exactly that). So the tool answers "did this change move the mix",
+not "is this voice at 2.0 dB" — a sub-dB gap between two runs is a different song, not a level.
+Act on a *mechanism* — a voice that now rings four times longer, a part that plays twice as often
+— and size the fix by that mechanism.
 
-**Re-measuring is also not licence to edit the voice that came out wrong.** These are levels
-RELATIVE TO THE DRUMS, so rebuilding the kit restates every one of them without a melodic voice
-being touched. If the kit moved, fix the kit; a diff that reaches into `LeadLevel` on a drums branch
-has stopped being a drums branch. The whole-kit lever for that is `KitPresence`, not the per-voice
-balances — and a kit that gets quieter because it started reading velocity and choking its hats has
-not regressed, it has started breathing.
+**Re-measuring is not licence to edit the voice that came out wrong.** These are levels relative to
+the drums, so rebuilding the kit restates every one of them without a melodic voice being touched.
+If the kit moved, fix the kit; the whole-kit lever is `KitPresence`, not the per-voice balances.
 
 `make test` is the other half: it boots the *published wasm* runtime under node and checks the
-JS↔wasm boundary (generation, vibe round-trip, WAV output). That part needs `web/_framework`, so
-it only runs where the bundle has been built. **Four of the six files touch no wasm at all and
-run on a bare checkout**, because what they check is a state machine rather than a sound:
+JS↔wasm boundary (generation, vibe round-trip, WAV output). `test/smoke.mjs` and `test/page.mjs`
+need `web/_framework`; **the rest touch no wasm and run on a bare checkout**, because what they
+check is a state machine rather than a sound:
 
-- `test/queue.mjs` — the generation queue's claims (see the scheduling section).
+- `test/queue.mjs` — the generation queue's claims (see `docs/playback.md`).
 - `test/player.mjs` — the headless transport, with the engine, the AudioContext and the workers all
   injected. It checks the properties that make the thing embeddable and that a browser would not
-  have told us about anyway: the queue invariant across a seek, N widgets sharing ONE worker pool,
-  storage namespaced per instance, and `destroy()` actually letting go.
+  report: the queue invariant across a seek, N widgets sharing ONE worker pool, storage namespaced
+  per instance, and `destroy()` actually letting go.
 - `test/element.mjs` — `<skafinity-player>` against a hand-rolled stub DOM. **It has no CSS engine**,
   so it proves the element builds its tree, wires its events, derives a palette and tears down —
   and proves nothing whatever about layout, cascade or how any of it looks. The demo pages are the
@@ -159,42 +144,25 @@ run on a bare checkout**, because what they check is a state machine rather than
   `Code/UI/SkafinityTheme.cs` rather than hardcoded. Two files implementing one colour rule is the
   classic silent fork; change either side and this fails.
 
-**A commit that changes `wasm/Exports.cs` or `web/engine.js` MUST re-publish and re-stage
-`web/_framework` in that same commit.** `web/_framework` is committed so a checkout is runnable
-without the SDK — which makes every commit a claim that the glue and the bundle agree. Add a
-`[JSExport]`, commit the glue that calls it, and defer the rebuild "until later", and anyone who
-pulls in between gets a page that dies at boot with `E.Foo is not a function`. `make test` now
-cross-checks every export `engine.js` calls against the bundle, so this fails there rather than
-in a browser — but the discipline is what keeps intermediate commits runnable at all.
+`make test` cross-checks every export `engine.js` calls against the bundle, so a missing re-stage
+fails there rather than in a browser. It is NOT evidence that a new export shipped unless something
+actually calls it; the hand-written assertions only cover exports someone remembered to test.
 
-Note that `make test` passing is NOT evidence that a NEW export shipped unless something
-actually calls it; the cross-check above exists precisely because the hand-written assertions
-only cover exports someone remembered to test.
+**The AOT publish's cost is native codegen** (the emcc compile and link, `wasm-opt`, the Mono AOT
+pass, the trimmer). Not worth chasing: `rm -rf $(PUBROOT)` in `all` (the AOT cache is in `obj/`),
+the framework assemblies' AOT (skipped when unchanged), and `WasmNativeDebugSymbols=false` (slower,
+not faster). Brotli/gzip pre-compression is off (`CompressionEnabled=false` in the csproj — see the
+comment there). **`make dev` is the inner loop** — identical composition — and a full `make` is
+what you owe `web/_framework` before committing it. The render digests do NOT cover build flags:
+they run on the engine-only harness, so a flag change is proved by `make test` and a listen, never
+by a hash.
 
-**Where the AOT publish's two minutes go — measured, don't re-guess.** On an 8-core dev host a
-full `make` is ~113 s after a real source change (131 s from an empty `wasm/obj`), and MSBuild's
-`PerformanceSummary` attributes it: the emcc `-O2` compile of `aot-instances.dll.bc` ~32 s, the
-emcc link + `wasm-opt` ~25 s, the Mono AOT pass ~14 s, the trimmer (ILLink, the log's "Optimizing
-assemblies for size") ~10 s, `Csc` ~1 s. Three things that were suspected and are NOT the cost:
-`rm -rf $(PUBROOT)` in `all` (an unchanged re-publish is 9 s with or without it — the AOT cache is
-in `obj/`, and everything the rm deletes is re-copied from there); the AOT of the framework
-assemblies (`[n/5] skipped unchanged assemblies` — only the app assembly and `aot-instances`
-re-AOT); and `WasmNativeDebugSymbols=false`, which measured *slower*, not faster. What was
-recovered is the ~22 s of brotli/gzip pre-compression (`CompressionEnabled=false` in the csproj —
-see the comment there). The rest is native codegen of a program whose point is a hot per-sample
-loop, so **`make dev` is the inner loop** — ~22 s, identical composition — and a full `make` is
-what you owe `web/_framework` before committing it. Note the render digests do NOT cover build
-flags: they run on the engine-only harness, so a flag change is proved by `make test` and a
-listen, never by a hash.
-
-**What can and cannot be built on a dev host.** The web side is fully buildable: `make` does a
-full AOT publish and stages `web/_framework`, then `make test` exercises the real JS↔wasm
-boundary. It needs the `wasm-tools` workload (`dotnet workload install wasm-tools`) and a modern
-node — the node bundled in the emscripten pack is v18 and too old for the ESM `dotnet.js`, and
-fails identically against a known-good bundle, so don't read that failure as a broken build.
+**What can be built on a dev host.** `make` does a full AOT publish and stages `web/_framework`,
+then `make test` exercises the real JS↔wasm boundary. It needs the `wasm-tools` workload
+(`dotnet workload install wasm-tools`) and a modern node — the node bundled in the emscripten pack
+is too old for the ESM `dotnet.js` and fails identically against a known-good bundle, so don't read
+that failure as a broken build.
 
 The Makefile resolves both toolchains itself, falling back to the shared
-`~/.local/share/toolchains/` copies (`dotnet10/`, `node22/`) when the host has neither on PATH —
-so the targets work on a box with no system-wide .NET or node. Override with
-`make test NODE=/path/to/node`.
-
+`~/.local/share/toolchains/` copies (`dotnet10/`, the last `node*/`) when the host has neither on
+PATH. Override with `make test NODE=/path/to/node`.

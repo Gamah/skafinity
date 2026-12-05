@@ -23,7 +23,7 @@ Durations are spans, not positions: `SamplesForTicks`/`SecondsForTicks` carry no
 `DrumPush` (the kit's push/lay-back) stays in continuous sample space — it is a feel, not a
 grid position.
 
-**The tempo accumulator is now actually curved, so note LENGTHS have to read it.** The song's
+**The tempo accumulator is curved, so note LENGTHS have to read it.** The song's
 per-tick delta varies with the section's `TempoMul` and ramps over the final bars (the ending
 ritard). A duration therefore has a position: use `SpanSamples(fromTick, ticks)` /
 `SpanSeconds(fromTick, ticks)`, which measure through the accumulator. `SamplesForTicks(ticks)`

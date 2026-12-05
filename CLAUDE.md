@@ -118,7 +118,7 @@ grep, and "it compiles here" says nothing about the s&box whitelist (`docs/sbox.
 | `make dev` | The same without AOT: fast to build, slow to play, and fails `check-bundle`. |
 | `make test-engine` | The engine harness. The check for any engine change. |
 | `make test-engine-bless` | Re-record the render digests (`docs/testing.md`). |
-| `make test` | The node tests. Four of them need no wasm. |
+| `make test` | The node tests. Only `smoke.mjs` and `page.mjs` need the bundle. |
 | `make check-bundle` | Whether the committed bundle was staged from these sources. |
 | `make serve` | `python3 -m http.server` rooted at `web/`. |
 | `make fast` / `up` / `down` / `logs` | The container (`docs/deploy.md`). |
