@@ -131,6 +131,12 @@ public sealed partial class MusicGen
 		_organBubble = rng.Chance( _c.OrganBubbleChance );
 		_hasHorns = rng.Chance( _c.HornSectionChance );
 		_hornFig = HornFigure( rng, beatsPerBar );
+		// Pop's synth patches, from their own stream so the draw moves nothing else in the song.
+		var popRng = new Rng( $"{_tag}:pop" );
+		_popBass = popRng.Int( PopTones.Bass.Length );
+		_popPad = popRng.Int( PopTones.Pad.Length );
+		_popArp = popRng.Int( PopTones.Arp.Length );
+		_popLead = popRng.Int( PopTones.Lead.Length );
 		// How much this song leans on the ride cymbal vs the closed hats for the main pulse.
 		// Every song can do both — each SECTION rolls its own choice against this preference.
 		_ridePref = prof.DrawRidePref( rng );
@@ -565,10 +571,9 @@ public sealed partial class MusicGen
 	}
 
 	// ── the ending ──
-	// The song's last bar, played by the band that played the rest of it. This used to be a fixed
-	// pad — one oscillator, one envelope, one length, the same in every genre and every song — so
-	// however different two songs were, they ended identically. It is the genre's own comp voice,
-	// its own bass and its own kit now, and WHICH ending is a per-song draw (see EndingStyle).
+	// The song's last bar, played by the band that played the rest of it: its own chordal
+	// instruments (EndingChord), its own bass and its own kit. WHICH ending is a per-song draw
+	// (see EndingStyle); how each chord is strummed, held and voiced is drawn per chord.
 	void RenderEnding( int barTick, int barTicks, Rng noise )
 	{
 		int at = _time.TickToSample( barTick );
@@ -625,25 +630,21 @@ public sealed partial class MusicGen
 	/// <summary>The fifth of the key — the chord a cadence leans on before it lands.</summary>
 	int ChordRoot4() => Harmony.ScaleMidi( _rootMidi + _keyShift, _scale, 4 );
 
-	/// <summary>The final chord, voiced and TIMBRED as the genre's own chordal voice: a ska song
-	/// ends on horns, a metal song on the riff guitar, a pop song on the synth. The song's own
-	/// voicing carries too, so a ska ending lands on its 9th and a metal one on a bare fifth.
-	/// </summary>
-	/// <param name="rootDegree">Scale degree the chord is built on, or −1 for the song's HOME
-	/// chord — which is the progression's first slot, so the band lands where the bass lands
-	/// (RenderEnding plays ChordRoot(0) under it). The degree used to be folded in as
-	/// <c>_prog[0] + d + shift</c> on top of a <c>ChordDegrees</c> that had already added
-	/// <c>_prog[0]</c>: harmless while every progression started on the tonic, and a chord built a
-	/// third or a sixth off home for the pop and punk loops that do not.</param>
-	/// <summary>The register the ending's chord is voiced in — the genre's own chordal voice, so a
-	/// ska song lands on its horn section and a metal one on its guitar.</summary>
+	/// <summary>The register the ending's chord is voiced in: the genre's own chordal voice.</summary>
 	int EndingBase() => Register( _prof.Comp switch
 	{
-		CompStyle.Skank => 2,    // ska: the horn section
+		CompStyle.Skank => 2,    // ska: the skank, with the organ and horns
 		CompStyle.Pad => 2,      // pop: the synth
 		_ => 1,                  // the guitar genres
 	} );
 
+	/// <summary>A chord of the ending, played by the instruments that played the song: ska's skank
+	/// with its organ and horns if it has them, the guitar genres' rhythm guitar with their keys,
+	/// pop's pad and arp, and on the home chord sometimes the lead. The song's own voicing carries,
+	/// so a ska ending lands on its 9th and a metal one on a bare fifth.</summary>
+	/// <param name="rootDegree">Scale degree the chord is built on, or −1 for the song's HOME
+	/// chord — the progression's first slot, so the band lands where the bass lands
+	/// (RenderEnding plays ChordRoot(0) under it).</param>
 	void EndingChord( int tick, int dur, double decay, float vel, int rootDegree = -1,
 		bool samples = false )
 	{
@@ -671,51 +672,146 @@ public sealed partial class MusicGen
 		var lead = Harmony.LeadToward( _scale, _endingPrev, chordBase, root, _voicingRes );
 		for ( int i = 0; i < tones.Length; i++ ) tones[i] += lead[i];
 		_endingPrev = CopyOf( tones );
-		if ( _prof.Comp is not (CompStyle.Skank or CompStyle.Pad) )
-			tones = DrivenVoicing( tones, _voicingRes );
 
-		foreach ( var midi in tones )
+		// The ending's own draws, per chord, from a stream nothing else reads, and all of them
+		// taken whatever the genre so one never shifts another.
+		var er = new Rng( $"{_tag}:ending:{tick}" );
+		float lengthen = 0.85f + 0.3f * er.Next();
+		bool down = er.Chance( 0.7f );
+		float spread = er.Next();
+		bool topRoot = er.Chance( 0.35f );
+		bool fall = er.Chance( 0.35f ) && ring;
+		bool leadNote = er.Chance( 0.5f ) && rootDegree < 0;
+		bool arpRoll = er.Chance( 0.5f ) && ring;
+		int leadPick = er.Int( 3 );
+		if ( ring ) durSamples = (int)(durSamples * lengthen);
+
+		switch ( _prof.Comp )
 		{
-			Patch p;
-			switch ( _prof.Comp )
-			{
-				case CompStyle.Skank:   // ska: the horn section holds the last chord
-					p = new Patch
-					{
-						Osc = 1, Voices = 3, Detune = _c.Detune,
-						Amp = _c.HornVol * _c.HornBalance * _midMul / tones.Length * NoteGain( vel ),
-						Attack = 0.01f, Decay = decay, Sustain = ring ? 0.35f : 0f, Sustained = false,
-						Cutoff = _c.HornCutoff, CutEnv = 1200f, Reso = 1.0f, Drive = _c.HornDrive,
-						Pan = 0f, Vibrato = _c.MelodyVibrato,
-					};
-					break;
-				case CompStyle.Pad:     // pop: the synth
-					p = new Patch
-					{
-						Osc = 1, Voices = 2, Detune = _c.Detune * 0.5f,
-						Amp = _c.KeysVol * _c.KeysBalance * KeysLevel() * _midMul / tones.Length
-							* NoteGain( vel ),
-						Attack = 0.004f, Decay = decay, Sustain = ring ? 0.5f : 0f, Sustained = false,
-						Cutoff = _c.KeysCutoff, CutEnv = 250f, Reso = 1.0f, Drive = KeysDriveFor(),
-						Pan = 0f,
-					};
-					break;
-				default:                // the guitar genres, through their own tone
-					var (drive, cutEnv, reso, level) = RhythmGtrTone();
-					p = new Patch
-					{
-						Osc = 1, Voices = 2, Detune = _c.Detune * 0.5f,
-						Amp = _c.RhythmGtrVol * _c.RhythmGtrBalance * level * _midMul / tones.Length
-							* NoteGain( vel ),
-						Attack = 0.002f, Decay = decay, Sustain = ring ? 0.4f : 0f, Sustained = false,
-						Cutoff = _c.RhythmGtrCutoff, CutEnv = cutEnv, Reso = reso, Drive = drive,
-						Pan = 0f,
-					};
-					break;
-			}
-			// Pop's ending is the keys voice, and the keys are not double-tracked (see EmitKeys).
-			RenderPatch( at, durSamples, Midi( midi ), p, mono: _prof.Comp == CompStyle.Pad );
+			case CompStyle.Skank: EndSka( at, durSamples, tones, vel, decay, ring, spread, topRoot, fall ); break;
+			case CompStyle.Pad: EndPop( at, durSamples, tones, vel, ring, topRoot, arpRoll ); break;
+			default:
+				EndGuitar( at, durSamples, DrivenVoicing( tones, _voicingRes ), vel, ring, down, spread );
+				if ( _prof.Keys != KeysStyle.None && _keysFig != null )
+					EndKeys( at, durSamples, tones, vel, ring, down, spread, topRoot );
+				break;
 		}
+		if ( leadNote ) EndLead( at, durSamples, tones, vel, decay, leadPick, fall, er );
+	}
+
+	// Each instrument of the last chord is the song's own, played through the same path its
+	// part took all song, but placed in samples: a ringing ending runs past the last tick.
+
+	/// <summary>A strum across the chord, low string first on a downstroke: up to 18 ms a string.</summary>
+	void EndGuitar( int at, int dur, int[] tones, float vel, bool ring, bool down, float spread )
+	{
+		int n = tones.Length;
+		float step = (4f + 14f * spread) * 0.001f * _sr;
+		for ( int i = 0; i < n; i++ )
+		{
+			int off = (int)(i * step);
+			int m = tones[down ? i : n - 1 - i];
+			EmitGuitarAt( at + off, Math.Max( 1, dur - off ), m, vel * (1f - 0.04f * i), ring, n );
+		}
+	}
+
+	/// <summary>The keys an octave over the guitar, rolled; the piano's left hand takes the root
+	/// below the voicing, as it does in the song.</summary>
+	void EndKeys( int at, int dur, int[] tones, float vel, bool ring, bool down, float spread, bool topRoot )
+	{
+		var keys = new List<int>();
+		foreach ( var m in tones ) keys.Add( m + 12 );
+		if ( topRoot ) keys.Add( tones[0] + 24 );
+		if ( _prof.Keys == KeysStyle.HonkyTonk ) keys.Insert( 0, tones[0] );
+		int n = keys.Count;
+		float step = 8f * spread * 0.001f * _sr;
+		for ( int i = 0; i < n; i++ )
+		{
+			int off = (int)(i * step);
+			EmitKeysAt( at + off, Math.Max( 1, dur - off ), keys[down ? i : n - 1 - i], vel * 0.9f, ring, n );
+		}
+	}
+
+	/// <summary>The pad holds the chord; on a ringing ending the arp may climb it first.</summary>
+	void EndPop( int at, int dur, int[] tones, float vel, bool ring, bool topRoot, bool arpRoll )
+	{
+		var pad = new List<int>( tones );
+		if ( topRoot ) pad.Add( tones[0] + 12 );
+		foreach ( var m in pad ) EmitKeysAt( at, dur, m, vel, ring, pad.Count );
+		if ( !arpRoll || _keysFig == null ) return;
+		int six = _time.SamplesForTicks( Timing.TicksPerBeat / 4.0 );
+		int k = 0;
+		foreach ( var m in tones )
+			EmitKeysAt( at + six * k++, six, m + 12, vel * 0.7f, false, 1, arp: true );
+		EmitKeysAt( at + six * k, Math.Max( six, dur - six * k ), tones[0] + 24, vel * 0.7f, true, 1, arp: true );
+	}
+
+	/// <summary>The skank's last chop rings, the organ holds the chord under it if the song has
+	/// one, and the section, if it has one, blows it with entries a few ms apart and may fall off
+	/// the end together.</summary>
+	void EndSka( int at, int dur, int[] tones, float vel, double decay, bool ring, float spread,
+		bool topRoot, bool fall )
+	{
+		int n = tones.Length;
+		int chop = ring ? dur : _time.SamplesForTicks( Timing.TicksPerEighth * Math.Clamp( _c.SkankChop, 0.15f, 1f ) );
+		float vol = _c.SkankVol * _c.SkankBalance * _midMul;
+		int first = _events.Count;
+		foreach ( var m in tones )
+			RenderPatch( at, chop, Midi( m ), Silent( vol / n * NoteGain( vel ) ) );
+		if ( vol > 0f ) PlayChop( first, n, vel, vol );
+
+		if ( _organBubble )
+		{
+			float ovol = _c.OrganVol * _c.OrganBalance * _midMul;
+			first = _events.Count;
+			foreach ( var m in tones )
+			{
+				var organ = Silent( ovol / n * NoteGain( vel ) );
+				organ.Vibrato = _c.OrganVibrato;
+				RenderPatch( at, dur, Midi( m - 12 ), organ );
+			}
+			if ( ovol > 0f ) PlayBubble( first, n, ovol );
+		}
+
+		if ( !_hasHorns ) return;
+		var horns = new List<int>( tones );
+		if ( topRoot ) horns.Add( tones[0] + 12 );
+		int h = horns.Count;
+		float pan = _c.PanAmount * 0.7f;
+		float secs = dur / (float)_sr;
+		for ( int k = 0; k < h; k++ )
+		{
+			var p = new Patch
+			{
+				Osc = 1, Voices = 3, Detune = _c.Detune,
+				Amp = _c.HornVol * _c.HornBalance * _midMul / h * NoteGain( vel ),
+				Attack = 0.01f, Decay = decay, Sustain = ring ? 0.35f : 0f, Sustained = false,
+				Cutoff = _c.HornCutoff, CutEnv = 1200f, Reso = 1.0f, Drive = _c.HornDrive,
+				Pan = pan * (k / (float)Math.Max( 1, h - 1 ) * 2f - 1f),
+				Vibrato = _c.MelodyVibrato, VibDepth = 0.006f,
+			};
+			if ( fall ) { p.BendUpSemis = -5f; p.BendUpStart = 0.6f * secs; p.BendUpTime = 0.35f * secs; }
+			int off = (int)(((k * 7919) % 13) / 13f * 25f * spread * 0.001f * _sr);
+			EmitHorn( at + off, Math.Max( 1, dur - off ), Midi( horns[k] ), p, SectionChair( k, h ),
+				HornDynFloor + (1f - HornDynFloor) * Math.Clamp( vel, 0f, 1f ) );
+		}
+	}
+
+	/// <summary>The lead lands on a chord tone of the last chord, in its own register.</summary>
+	void EndLead( int at, int dur, int[] tones, float vel, double decay, int pick, bool fall, Rng er )
+	{
+		bool guitarLead = !_hornLead;
+		int m = tones[pick % tones.Length];
+		int floor = LeadBase();
+		while ( m < floor ) m += 12;
+		float amp = (guitarLead ? _c.LeadGtrVol * _c.LeadGtrBalance : _c.MelodyVol * _c.MelodyBalance)
+			* _midMul * NoteGain( vel );
+		var vc = Roll( guitarLead ? Expr( "LEAD GTR" ) : Expr( "LEAD" ), m, NoPrev, er, dur / (float)_sr );
+		if ( fall && _hornLead )
+		{
+			vc.BendUpSemis = -5f; vc.BendUpStart = 0.6f * dur / _sr; vc.BendUpTime = 0.35f * dur / _sr; vc.BendUpHold = 0f;
+		}
+		RenderLeadNote( at, dur, m, amp, decay, guitarLead ? _c.LeadGtrDrive : _c.MelodyDrive, vc );
 	}
 
 	// ── dynamics ──

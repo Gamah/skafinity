@@ -35,10 +35,6 @@ public sealed partial class MusicGen
 		0 => 1.20f, 1 => 1.57f, 2 => 1.22f, 3 => 2.12f, 4 => 1.44f, _ => 0.70f,
 	};
 
-	// The synth bass's patch: oscillator, sustain, and filter and drive relative to the vibe's knobs.
-	const int SynthOsc = 2;
-	const float SynthSustain = 0.30f, SynthCutoff = 1.25f, SynthDrive = 1.05f;
-
 	// The vibe's BASS TONE and DRIVE knobs, as multipliers on the instrument's own tone and drive,
 	// relative to their defaults. Square-rooted: the knobs span 15x and 4x, and a tone pot and an
 	// amp's gain move a real bass a good deal less than that.
@@ -167,25 +163,18 @@ public sealed partial class MusicGen
 			return;
 		}
 
-		// The synth bass: a detuned pair over a plain square sub, through one low-pass.
-		var body = new Patch
-		{
-			Osc = SynthOsc, Voices = 2, Detune = _c.Detune * 0.4f,
-			Amp = amp, Attack = 0.004f, Decay = decaySec,
-			Sustain = SynthSustain, Sustained = true,
-			Cutoff = _c.BassCutoff * SynthCutoff, CutEnv = 350f, Reso = 0.9f,
-			Drive = _c.BassDrive * SynthDrive, Pan = 0f,
-		};
-		var sub = new Patch
-		{
-			Osc = 2, Voices = 1, Detune = 0f,
-			Amp = amp * 0.4f, Attack = 0.004f, Decay = decaySec,
-			Sustain = SynthSustain, Sustained = true,
-			Cutoff = _c.BassCutoff * SynthCutoff, CutEnv = 350f, Reso = 0.9f,
-			Drive = _c.BassDrive * SynthDrive, Pan = 0f,
-		};
-		ApplyVoicing( ref body, vc ); ApplyVoicing( ref sub, vc );
-		RenderPatch( at, dur, Midi( midi ), body, mono: true );
-		RenderPatch( at, dur, Midi( midi ), sub, mono: true );
+		// The synth bass (Synth/PopSynth.cs). A note that starts where the last one ended glides
+		// into it when the patch glides; otherwise the expression's own bend-in is the glide.
+		if ( amp <= 0f || at < 0 || dur <= 0 ) return;
+		RenderPatch( at, 1, Midi( midi ), new Patch { Osc = 0, Voices = 1, Amp = amp, Attack = 0.004f }, mono: true );
+		var pt = PopTones.Bass[_popBass];
+		float from = 0f;
+		bool legato = _popBassPrev != NoPrev && at - _popBassEnd < (int)(0.02f * _sr) && at >= _popBassEnd - dur;
+		if ( pt.Glide > 0f && legato && _popBassPrev != midi ) from = Midi( _popBassPrev );
+		else if ( vc.BendSemis != 0f ) { from = Midi( midi ) * MathF.Pow( 2f, vc.BendSemis / 12f ); pt.Glide = vc.BendTime / 3f; }
+		pt.Drive = 1f + (pt.Drive - 1f) * MathF.Sqrt( Math.Max( 0f, _c.BassDrive ) / DriveKnobRef );
+		PopSynth.Render( _bufL, _bufR, _sr, at, dur, Midi( midi ), amp, Math.Clamp( gain, 0f, 1f ),
+			MathF.Sqrt( Math.Max( 0.05f, _c.BassCutoff ) / ToneKnobRef ), 0f, from, pt, Seed( at, midi, 1 ) );
+		_popBassPrev = midi; _popBassEnd = at + dur;
 	}
 }

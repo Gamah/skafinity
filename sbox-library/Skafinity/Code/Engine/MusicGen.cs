@@ -486,6 +486,10 @@ public sealed partial class MusicGen
 	HatTone _hatTone = HatTone.Default;
 	HatTone _footTone = HatTone.Foot;
 	bool _organBubble;
+	/// <summary>Pop's patch for each synth part (PopTones), drawn per song.</summary>
+	int _popBass, _popPad, _popArp, _popLead;
+	/// <summary>The pop bass's last note, for gliding into one played legato.</summary>
+	int _popBassPrev = NoPrev, _popBassEnd = int.MinValue;
 	bool _fast;
 	int _bpm;                // the song's drawn tempo, after the TEMPO knob and the genre's own saturation
 	int _genre;              // 0 ska, 1 rock, 2 country, 3 metal, 4 punk, 5 pop

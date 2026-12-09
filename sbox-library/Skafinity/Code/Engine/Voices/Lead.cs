@@ -351,21 +351,25 @@ public sealed partial class MusicGen
 	/// scales the model's brightness by its ratio to that.</summary>
 	const float LeadGtrToneDefault = 2600f, LeadToneDefault = 3200f;
 
-	/// <summary>Pop's lead is a synth, so it stays the subtractive voice: a bright cutoff snap on
-	/// each note through a resonant filter, lightly driven.</summary>
+	/// <summary>Pop's synth lead (Synth/PopSynth.cs): the GLIDE knob's bend-in becomes a glide
+	/// from the pitch it leans from, and the expression's vibrato depth becomes the patch's.</summary>
 	void RenderSynthLead( int at, int dur, int midi, float amp, double decaySec, in Voicing vc )
 	{
-		var p = new Patch
+		if ( at < 0 || dur <= 0 ) return;
+		_events.Add( new NoteEvent { Start = at, Dur = 0, Freq = Midi( midi ), P = new Patch { Amp = amp, Voices = 1 } } );
+		var pt = PopTones.Lead[_popLead];
+		float freq = Midi( midi ), from = 0f;
+		if ( vc.BendSemis != 0f && vc.BendTime > 0f )
 		{
-			Osc = 1, Voices = 1, Detune = 0f, Amp = amp,
-			Attack = 0.002f, Decay = decaySec, Sustain = 0.55f, Sustained = true,
-			Cutoff = _c.LeadGtrCutoff, CutEnv = 3500f, Reso = 0.65f,
-			Drive = 0.6f + 0.2f * MathF.Max( 1f, _c.LeadGtrDrive ), Pan = _leadPan, Vibrato = _c.MelodyVibrato,
-		};
-		ApplyVoicing( ref p, vc );
+			from = freq * MathF.Pow( 2f, vc.BendSemis / 12f );
+			pt.Glide = vc.BendTime / 3f;
+		}
+		pt.VibCents = 1731f * vc.VibDepth;   // a pitch fraction, as cents
+		pt.Decay = (float)Math.Max( 0.05, decaySec );
 		// One take at the song's lead pan: doubling a solo line into two detuned takes beats on
 		// held notes and smears pitch on runs. Width is for the chordal voices.
-		RenderPatch( at, dur, Midi( midi ), p, mono: true );
+		PopSynth.Render( _bufL, _bufR, _sr, at, dur, freq, amp, 0.8f, _c.LeadGtrCutoff / LeadGtrToneDefault,
+			_leadPan, from, pt, Seed( at, midi, 2 ) );
 	}
 
 	// Which voice takes the ska lead — a weighted draw, or the config's override. The draw is

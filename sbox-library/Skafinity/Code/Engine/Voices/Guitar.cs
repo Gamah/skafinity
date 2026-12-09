@@ -89,10 +89,13 @@ public sealed partial class MusicGen
 	/// belongs in real time (the kit's push/lay-back is in samples for the same reason).</param>
 	void EmitGuitar( int tick, int durTicks, int midi, float vel, bool ring, int voices,
 		float nudgeMs = 0f )
+		=> EmitGuitarAt( _time.TickToSample( tick ) + (int)(nudgeMs * 0.001f * _sr),
+			_time.SpanSamples( tick, durTicks ), midi, vel, ring, voices );
+
+	/// <summary>As <see cref="EmitGuitar"/>, placed in samples: the ending rings past the last tick.</summary>
+	void EmitGuitarAt( int at, int dur, int midi, float vel, bool ring, int voices )
 	{
 		var (drive, _, _, level) = RhythmGtrTone();
-		int dur = _time.SpanSamples( tick, durTicks );
-		int at = _time.TickToSample( tick ) + (int)(nudgeMs * 0.001f * _sr);
 		int first = _events.Count;
 		// Read as a guitar by GuitarSynth.Render, not as a synth patch: see there.
 		RenderPatch( at, dur, Midi( midi ), new Patch

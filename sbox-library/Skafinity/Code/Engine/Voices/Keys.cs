@@ -24,7 +24,11 @@ public sealed partial class MusicGen
 	/// than country's stabs at the same balance.</summary>
 	float KeysLevel() => _genre == 5 ? 0.75f : 1f;
 
-	enum KeysModel { Organ, Piano, Poly }
+	/// <summary>KeysCutoff's default: pop's synths are voiced at it, and TONE scales their cutoff by
+	/// its ratio to this.</summary>
+	const float KeysToneRef = 1700f;
+
+	enum KeysModel { Organ, Piano, Pop }
 
 	/// <summary>One genre's keyboard: the instrument, its tone, and its trim on top of
 	/// <c>KeysBalance</c> (measured with <c>--levels</c>).</summary>
@@ -34,7 +38,6 @@ public sealed partial class MusicGen
 		public float Level;
 		public OrganTone Organ;
 		public PianoTone Piano;
-		public PolyTone Poly;
 	}
 
 	static readonly OrganTone RockOrgan = new()
@@ -51,14 +54,16 @@ public sealed partial class MusicGen
 		new() { Model = KeysModel.Piano, Level = 1.16f, Piano = new() { Detune = 9f, Thump = 0.15f } },
 		new() { Model = KeysModel.Organ, Level = 1f, Organ = RockOrgan },
 		new() { Model = KeysModel.Organ, Level = 1f, Organ = RockOrgan },
-		new() { Model = KeysModel.Poly, Level = 1.066f, Poly = new()
-			{ Detune = 14f, PadAttack = 0.03f, ChorusHz = 0.5f, Chorus = 0.5f } },
+		new() { Model = KeysModel.Pop, Level = 1.066f },
 	};
 
-	void EmitKeys( int tick, int durTicks, int midi, float vel, bool ring, int voices )
+	void EmitKeys( int tick, int durTicks, int midi, float vel, bool ring, int voices, bool arp = false )
+		=> EmitKeysAt( _time.TickToSample( tick ), _time.SpanSamples( tick, durTicks ), midi, vel, ring,
+			voices, arp );
+
+	/// <summary>As <see cref="EmitKeys"/>, placed in samples: the ending rings past the last tick.</summary>
+	void EmitKeysAt( int start, int dur, int midi, float vel, bool ring, int voices, bool arp = false )
 	{
-		int start = _time.TickToSample( tick );
-		int dur = _time.SpanSamples( tick, durTicks );
 		if ( start < 0 || dur <= 0 ) return;
 		float freq = Midi( midi );
 		var tone = KeysTones[_genre];
@@ -86,9 +91,11 @@ public sealed partial class MusicGen
 					bright, tone.Piano, 0, n );
 				break;
 			default:
-				double dec = _time.SpanSeconds( tick, durTicks ) * (ring ? 0.9 : 0.4);
-				KeysPoly.Render( _bufL, _bufR, _sr, start, dur, freq, amp, dec, ring ? 0.6f : 0.2f, ring,
-					_c.KeysCutoff, KeysDriveFor(), tone.Poly, 0, n );
+				var pt = arp ? PopTones.Arp[_popArp] : PopTones.Pad[_popPad];
+				// PLUCK past halfway turns the held pad into a stab that dies within its own length.
+				if ( !arp && !ring ) { pt.Sustain = 0f; pt.Decay = 0.4f * dur / _sr; }
+				PopSynth.Render( _bufL, _bufR, _sr, start, dur, freq, amp,
+					Math.Clamp( vel, 0f, 1f ), _c.KeysCutoff / KeysToneRef, 0f, 0f, pt, Seed( start, midi, 0 ) );
 				break;
 		}
 	}
@@ -166,7 +173,7 @@ public sealed partial class MusicGen
 			int len = Math.Max( 1, (int)(h.SpanTicks * 0.9f) );
 			EmitKeys( h.Tick, len,
 				ChordToneMidi( kBase, chord, CompFigure.ToneIndex( h.Value ), h.Tick ),
-				h.Vel * 0.7f, false, 1 );
+				h.Vel * 0.7f, false, 1, arp: true );
 		}
 	}
 }
