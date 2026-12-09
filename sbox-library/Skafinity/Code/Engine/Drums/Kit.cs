@@ -194,8 +194,12 @@ readonly struct KickTone
 			clickCut < 0 ? ClickCut : clickCut,
 			beater < 0 ? Beater : beater, BeaterSec, jitter < 0 ? Jitter : jitter );
 
+	/// <summary>Fitted to a damped 24" kick on its kick mic (Big Rusty Drums, Karoryfer Samples,
+	/// CC0-1.0, github.com/sfzinstruments/karoryfer.big-rusty-drums, <c>kick_24/kick/kick/k_vl14</c>):
+	/// below 140 Hz it falls 20 dB in about 30 ms, pitched from about 90 Hz down to 55. That fast
+	/// fall is the thud; a kick that rings longer reads as a tuned drum.</summary>
 	public static readonly KickTone Default = new(
-		dur: 0.30f, decayFrac: 0.29, startHz: 98f, dropHz: 34f, dropRate: 37f, drive: 1.6f,
+		dur: 0.30f, decayFrac: 0.05, startHz: 92f, dropHz: 40f, dropRate: 37f, drive: 1.2f,
 		subHz: 44f, subLevel: 0f, subDecayFrac: 0.55, clickLevel: 0.30f, clickSec: 0.003f,
 		clickCut: 0f, beater: 0f, beaterSec: 0.023f, jitter: 0f );
 }
@@ -859,11 +863,11 @@ public sealed partial class MusicGen
 				k.With( clickLevel: 0f, beater: 0f, jitter: 0f ), pan );
 	}
 
-	const float KickKnockHz = 650f, KickKnock = 0.22f;
+	const float KickKnockHz = 650f, KickKnock = 0.12f;
 	const double KickKnockTau = 0.025;
-	/// <summary>The kick's level. Above an energy match with the kit's balance: the modal kick rings
-	/// longer, so at equal energy each stroke lands softer.</summary>
-	const float KickTrim = 1f;
+	/// <summary>The kick's level, set so the kit's RMS sits where the band is balanced against it.
+	/// The kick is short, so that energy arrives as a hard peak rather than a ring.</summary>
+	const float KickTrim = 2.45f;
 
 	// One-pole high-pass coefficient (unconditionally stable).
 	float HpCoeff( float fc ) => (float)(1.0 / (1.0 + 2 * Math.PI * fc / _sr));
