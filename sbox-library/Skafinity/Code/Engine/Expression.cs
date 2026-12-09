@@ -75,8 +75,8 @@ public sealed partial class MusicGen
 			};
 			case "SKANK":      return default;                          // staccato chops — dead straight
 			case "ORGAN":      return new Expression( 0.15f, 0f, 0f, 0f ); // gentle bubble vibrato (only blooms on held notes)
-			case "LEAD":       return new Expression( 0.35f, 0.15f, 0.10f, 0.25f ); // brass sings + scoops
-			case "HORNS":      return new Expression( 0.20f, 0f, 0f, 0.20f ); // section stabs fall/scoop
+			case "LEAD":       return new Expression( 0.35f, 0.15f, 0.10f, 0.12f ); // brass sings + scoops
+			case "HORNS":      return new Expression( 0.20f, 0f, 0f, 0.10f ); // section stabs fall/scoop
 			case "KEYS":       return default;                          // organ comp — locked, no wobble
 			case "RHYTHM GTR": return default;                          // power chords — straight
 			case "LEAD GTR":

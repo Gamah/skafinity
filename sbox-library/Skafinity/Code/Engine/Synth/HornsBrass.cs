@@ -54,7 +54,8 @@ static class HornSynth
 		public float FormantOct; // …this many octaves wide (one standard deviation)
 		public float DynCorner;  // Hz above which softer blowing darkens
 		public float Tilt;       // the darkening, × 6 dB/octave per neper of level
-		public float Floor;      // the level the fall from the attack peak settles at
+		public float Floor;      // the level the fall from the attack peak settles at: above the
+		                         // staccato fit's, since a section holding a stab keeps its air up
 		public float LockSemis;  // how flat the note starts while the lips lock on
 		public float LockTime;   // sec to settle
 		public float Chiff;      // breath before the buzz, relative to the note
@@ -76,24 +77,24 @@ static class HornSynth
 		{
 			Attack = 0.075f, Corner = 1600f, Slope = 2.5f, LowCut = 550f,
 			Formant = 1.8f, FormantHz = 1300f, FormantOct = 0.5f,
-			DynCorner = 900f, Tilt = 1.0f, Floor = 0.45f,
-			LockSemis = -0.35f, LockTime = 0.030f,
+			DynCorner = 900f, Tilt = 1.0f, Floor = 0.65f,
+			LockSemis = -0.2f, LockTime = 0.030f,
 			Chiff = 0.10f, Breath = 0.006f, NoiseHz = 2600f, Gain = 1.00f,
 		},
 		new Tone // saxophone
 		{
 			Attack = 0.055f, Corner = 1300f, Slope = 2.2f, LowCut = 220f,
 			Formant = 0.8f, FormantHz = 900f, FormantOct = 0.6f,
-			DynCorner = 450f, Tilt = 0.55f, Floor = 0.45f,
-			LockSemis = -0.15f, LockTime = 0.018f,
+			DynCorner = 450f, Tilt = 0.55f, Floor = 0.65f,
+			LockSemis = -0.09f, LockTime = 0.018f,
 			Chiff = 0.12f, Breath = 0.022f, NoiseHz = 1900f, Gain = 1.00f,
 		},
 		new Tone // trombone
 		{
 			Attack = 0.085f, Corner = 1300f, Slope = 1.2f, LowCut = 150f,
 			Formant = 0.4f, FormantHz = 600f, FormantOct = 0.7f,
-			DynCorner = 300f, Tilt = 0.72f, Floor = 0.45f,
-			LockSemis = -0.40f, LockTime = 0.035f,
+			DynCorner = 300f, Tilt = 0.72f, Floor = 0.65f,
+			LockSemis = -0.24f, LockTime = 0.035f,
 			Chiff = 0.08f, Breath = 0.006f, NoiseHz = 1300f, Gain = 1.00f,
 		},
 	};
