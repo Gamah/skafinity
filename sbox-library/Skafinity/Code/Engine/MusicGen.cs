@@ -486,6 +486,8 @@ public sealed partial class MusicGen
 	HatTone _hatTone = HatTone.Default;
 	HatTone _footTone = HatTone.Foot;
 	bool _organBubble;
+	/// <summary>The organ's figure against the skank (MusicGen.BubbleFigures), drawn per song.</summary>
+	int _organFig;
 	/// <summary>Pop's patch for each synth part (PopTones), drawn per song.</summary>
 	int _popBass, _popPad, _popArp, _popLead;
 	/// <summary>The pop bass's last note, for gliding into one played legato.</summary>

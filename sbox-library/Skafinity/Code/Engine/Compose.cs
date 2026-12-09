@@ -137,6 +137,7 @@ public sealed partial class MusicGen
 		_popPad = popRng.Int( PopTones.Pad.Length );
 		_popArp = popRng.Int( PopTones.Arp.Length );
 		_popLead = popRng.Int( PopTones.Lead.Length );
+		_organFig = new Rng( $"{_tag}:organ" ).Int( BubbleFigures.Length );
 		// How much this song leans on the ride cymbal vs the closed hats for the main pulse.
 		// Every song can do both — each SECTION rolls its own choice against this preference.
 		_ridePref = prof.DrawRidePref( rng );

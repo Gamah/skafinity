@@ -46,19 +46,57 @@ public sealed partial class MusicGen
 			foreach ( var m in tones )
 				RenderPatch( at, chop, Midi( m ), Silent( vol / tones.Length * NoteGain( h.Vel ) ) );
 			if ( vol > 0f ) PlayChop( first, tones.Length, h.Vel, vol );
-
-			if ( !_organBubble ) continue;
-			float ovol = _c.OrganVol * _c.OrganBalance * _midMul * _compTrim;
-			first = _events.Count;
-			foreach ( var m in tones )
-			{
-				var organ = Silent( ovol / tones.Length * NoteGain( h.Vel ) );
-				organ.Vibrato = _c.OrganVibrato;
-				ApplyVoicing( ref organ, organVc );
-				RenderPatch( at, (int)(chop * 1.1f), Midi( m - 12 ), organ );
-			}
-			if ( ovol > 0f ) PlayBubble( first, tones.Length, ovol );
 		}
+		if ( _organBubble ) RenderBubbleBar( hits, tones, organVc );
+	}
+
+	/// <summary>Where the organ plays against the chop, drawn per song (<c>_organFig</c>): each is an
+	/// organ part that keeps out of the guitar's way rather than doubling it. Positions and lengths
+	/// are in sixteenths from each chop, which sits on the offbeat.</summary>
+	static readonly (int At, float Len)[][] BubbleFigures =
+	{
+		new[] { (-1, 0.8f), (1, 0.8f) },   // the bubble: the sixteenths either side of the chop
+		new[] { (-2, 1.4f) },              // on the beat, under the guitar's offbeat
+		null,                              // a held chord under the chops
+		new[] { (1, 0.8f) },               // a pickup off the chop into the next beat
+	};
+
+	/// <summary>Each figure's trim, so the organ measures alike whichever one a song draws: at the
+	/// level it measured under --levels doubling every chop.</summary>
+	static readonly float[] BubbleLevels = { 1.050f, 0.945f, 0.811f, 1.071f };
+
+	void RenderBubbleBar( List<Hit> hits, int[] tones, in Voicing organVc )
+	{
+		if ( hits.Count == 0 ) return;
+		float ovol = _c.OrganVol * _c.OrganBalance * BubbleLevels[_organFig] * _midMul * _compTrim;
+		var fig = BubbleFigures[_organFig];
+		const int Six = Timing.TicksPerBeat / 4;
+		if ( fig == null )
+		{
+			int end = 0;
+			float vel = 0f;
+			foreach ( var h in hits ) { end = Math.Max( end, h.Tick + h.SpanTicks ); vel += h.Vel / hits.Count; }
+			Bubble( _barTick, (int)((end - _barTick) * 0.95f), vel, tones, ovol, organVc );
+			return;
+		}
+		foreach ( var h in hits )
+			foreach ( var (at, len) in fig )
+				Bubble( h.Tick + at * Six, (int)(len * Six), h.Vel, tones, ovol, organVc );
+	}
+
+	void Bubble( int tick, int lenTicks, float vel, int[] tones, float ovol, in Voicing organVc )
+	{
+		if ( ovol <= 0f || tick < 0 ) return;
+		int at = _time.TickToSample( tick ), dur = _time.SpanSamples( tick, Math.Max( 1, lenTicks ) );
+		int first = _events.Count;
+		foreach ( var m in tones )
+		{
+			var organ = Silent( ovol / tones.Length * NoteGain( vel ) );
+			organ.Vibrato = _c.OrganVibrato;
+			ApplyVoicing( ref organ, organVc );
+			RenderPatch( at, dur, Midi( m - 12 ), organ );
+		}
+		PlayBubble( first, tones.Length, ovol );
 	}
 
 	/// <summary>A queued note that renders nothing: zero cutoff closes the low-pass completely and
