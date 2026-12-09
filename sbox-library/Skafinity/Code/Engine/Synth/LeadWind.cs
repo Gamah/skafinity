@@ -69,7 +69,8 @@ static class LeadWind
 		double relStep = Math.Exp( -1.0 / (w.Release * sr) );
 		double brStep = 1 - Math.Exp( -1.0 / (w.BrightTau * sr) );
 		int onset = Math.Max( 1, (int)(0.035 * sr) );
-		float tone = Math.Clamp( n.Tone, 0.15f, 2.5f );
+		// The square root of TONE's ratio to its default, as the guitar lead takes it (see there).
+		float tone = Math.Clamp( MathF.Sqrt( Math.Max( 0f, n.Tone ) ), 0.4f, 1.6f );
 		double nyq = Math.Min( 0.45 * sr, 16000.0 );
 		int nh = Math.Clamp( (int)(nyq / (n.Freq * 1.15)), 1, MaxHarm );
 

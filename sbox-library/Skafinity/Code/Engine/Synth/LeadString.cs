@@ -97,7 +97,10 @@ static class LeadString
 		double w0 = 2 * Math.PI * n.Freq / sr;
 		double lag = Math.Atan2( pole * Math.Sin( w0 ), 1 - pole * Math.Cos( w0 ) ) / w0;
 
-		float tone = Math.Clamp( n.Tone, 0.2f, 3f );
+		// TONE moves the cabinet by the square root of its ratio to the default: the knob's floor
+		// (500 Hz, a fifth of the default) then still leaves the top near 1.9 kHz. Taken linearly it
+		// closed the cab under 1 kHz, below where a lead is heard over the band at all.
+		float tone = Math.Clamp( MathF.Sqrt( Math.Max( 0f, n.Tone ) ), 0.45f, 1.75f );
 		float gain = rig.GainBase + rig.GainPerDrive * Math.Max( 0f, n.Drive );
 		var tight = LeadBiquad.HighPass( rig.TightHz, 0.6, sr );
 		var mid = LeadBiquad.Peak( rig.MidHz, 0.8, rig.MidDb, sr );
