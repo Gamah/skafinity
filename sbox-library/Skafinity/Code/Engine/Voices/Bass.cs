@@ -11,25 +11,38 @@ namespace Skafinity;
 
 public sealed partial class MusicGen
 {
-	// The bass VOICE per genre. Oscillator, sustain and filter are the sound of the instrument, so
-	// they live next to it rather than in GenreProfile. The line's REGISTER is not here: it comes
-	// out of the pattern's own octave cells, which is where a bass player's register decisions
-	// actually live.
-	// Level is part of the tone here for a real reason: a short, tight bass note carries far less
-	// energy than a held legato one, so the genres whose bass is picked and staccato (metal, punk)
-	// measured 10 dB under the kit at the same balance, while pop's sustained synth sub measured
-	// 4 dB over it. The one global BassBalance cannot express that — it is the same instrument at
-	// the same level playing a different way. Measured with `--levels`; re-measure after changing
-	// a bass pattern or its sustain.
-	(int Osc, float Sustain, float Cutoff, float Drive, float Level) BassTone() => _genre switch
+	// The bass INSTRUMENT per genre, and how it is played: electric fingerstyle, an upright's
+	// pizz, a pick through a driven amp. Null is the synth bass, which stays a subtractive patch
+	// because that is what the instrument is. The line's REGISTER is not here: it comes out of
+	// the pattern's own octave cells, which is where a bass player's register decisions live.
+	BassString? BassInstrument() => _genre switch
 	{
-		0 => (3, 0.60f, 1.0f, 1.0f, 1.00f),   // ska: round, deep, legato
-		1 => (3, 0.50f, 1.15f, 1.15f, 1.05f), // rock: fingered, a touch brighter
-		2 => (3, 0.35f, 0.95f, 0.9f, 1.00f),  // country: short, plummy, out of the way
-		3 => (1, 0.45f, 1.45f, 1.6f, 2.20f),  // metal: a saw with bite, so it cuts under the riff
-		4 => (1, 0.40f, 1.35f, 1.4f, 2.10f),  // punk: picked and clanky
-		_ => (2, 0.30f, 1.25f, 1.05f, 0.70f), // pop: a tight square synth sub
+		//                         pluck edge  soft  pickup t60  t60k  tone   q     body drive click ms
+		0 => new BassString( 0.20f, 1.2f, 2.5f, 0.24f, 8.0f, 0.70f, 1400f, 0.8f, 0f, 1.2f, 0f, 0f ),     // ska: fingers over the neck, rolled off, round
+		1 => new BassString( 0.11f, 0.4f, 2.0f, 0.24f, 7.0f, 1.30f, 1800f, 1.1f, 0f, 1.5f, 0f, 0f ),     // rock: fingers near the bridge, a split-coil pickup
+		2 => new BassString( 0.25f, 1.0f, 2.0f, 0f, 2.4f, 0.80f, 1500f, 0.6f, 65f, 1.0f, 0.3f, 25f ),    // country: upright pizz
+		3 => new BassString( 0.08f, 0.15f, 0.4f, 0.20f, 6.0f, 1.40f, 3500f, 1.3f, 0f, 4.0f, 0.3f, 2.5f ),  // metal: pick, driven amp
+		4 => new BassString( 0.10f, 0.25f, 0.6f, 0.20f, 5.0f, 1.20f, 3000f, 1.2f, 0f, 2.5f, 0.2f, 2.5f ),  // punk: pick, clanky
+		_ => null,                                                                                  // pop: synth
 	};
+
+	// Level is part of the tone for a real reason: a short, tight note carries far less energy
+	// than a held legato one, and a driven amp compresses, so one global BassBalance cannot put
+	// every genre's bass at the same place against the kit. Measured with `--levels`; re-measure
+	// after changing a bass pattern, its sustain or its instrument.
+	float BassLevel() => _genre switch
+	{
+		0 => 1.20f, 1 => 1.57f, 2 => 1.22f, 3 => 2.12f, 4 => 1.44f, _ => 0.70f,
+	};
+
+	// The synth bass's patch: oscillator, sustain, and filter and drive relative to the vibe's knobs.
+	const int SynthOsc = 2;
+	const float SynthSustain = 0.30f, SynthCutoff = 1.25f, SynthDrive = 1.05f;
+
+	// The vibe's BASS TONE and DRIVE knobs, as multipliers on the instrument's own tone and drive,
+	// relative to their defaults. Square-rooted: the knobs span 15x and 4x, and a tone pot and an
+	// amp's gain move a real bass a good deal less than that.
+	const float ToneKnobRef = 380f, DriveKnobRef = 1.5f;
 
 	// ── Bass ──
 	void RenderBassBar( int barTick, int barTicks, int chord, int nextChord, Rng rng, Rng bassOrn,
@@ -129,33 +142,47 @@ public sealed partial class MusicGen
 			prev = root;
 			EmitBass( _time.TickToSample( h.Tick ), _time.SpanSamples( h.Tick, h.SpanTicks * 0.95 ),
 				root, _time.SpanSeconds( h.Tick, h.SpanTicks ) * 0.8,
-				NoteGain( h.Vel ) * (h.Value == CompFigure.Mute ? 0.85f : 1f), vc );
+				NoteGain( h.Vel ) * (h.Value == CompFigure.Mute ? 0.85f : 1f), vc, h.Value == CompFigure.Mute );
 		}
 	}
 
-	void EmitBass( int at, int dur, int midi, double decaySec, float gain, in Voicing vc )
+	// decaySec shapes only the synth: a string rings as long as its own loss lets it. `muted` is
+	// a palm resting on the strings at the bridge.
+	void EmitBass( int at, int dur, int midi, double decaySec, float gain, in Voicing vc, bool muted = false )
 	{
-		var (osc, sustain, cutoff, drive, level) = BassTone();
-		// Triangle body for a round, deep reggae/dub bass (saw alone read as too buzzy) — but
-		// triangle alone was too subtle, so layer a quieter square underneath for presence. The
-		// genre's own oscillator replaces the body where the genre wants bite; both layers share
-		// the bass low-pass so the tone stays warm.
-		float amp = _c.BassVol * _c.BassBalance * level * MixTrim( _prof.Mix.Low ) * gain;
+		float amp = _c.BassVol * _c.BassBalance * BassLevel() * MixTrim( _prof.Mix.Low ) * gain;
+		var inst = BassInstrument();
+		if ( inst is BassString str )
+		{
+			if ( amp <= 0f || at < 0 || dur <= 0 ) return;
+			// The string renders here, during the plan and straight into the buffer like the kit,
+			// because the pitched queue renders only patches. The queue carries a one-sample marker
+			// that sums to silence, so the score and the grid still see the note.
+			RenderPatch( at, 1, Midi( midi ), new Patch { Osc = 0, Voices = 1, Amp = amp, Attack = 0.004f }, mono: true );
+			var tuned = str.Tuned( MathF.Sqrt( Math.Max( 0.05f, _c.BassCutoff ) / ToneKnobRef ),
+				MathF.Sqrt( Math.Max( 0f, _c.BassDrive ) / DriveKnobRef ) );
+			StereoGains( 0f, out float gL, out float gR );
+			tuned.Render( _bufL, _bufR, gL, gR, at, dur, Midi( midi ), amp, gain, muted,
+				vc.BendSemis, vc.BendTime, vc.ScoopSemis, _sr, 0, _bufL.Length );
+			return;
+		}
+
+		// The synth bass: a detuned pair over a plain square sub, through one low-pass.
 		var body = new Patch
 		{
-			Osc = osc, Voices = 2, Detune = _c.Detune * 0.4f,
+			Osc = SynthOsc, Voices = 2, Detune = _c.Detune * 0.4f,
 			Amp = amp, Attack = 0.004f, Decay = decaySec,
-			Sustain = sustain, Sustained = true,
-			Cutoff = _c.BassCutoff * cutoff, CutEnv = 350f, Reso = 0.9f,
-			Drive = _c.BassDrive * drive, Pan = 0f,
+			Sustain = SynthSustain, Sustained = true,
+			Cutoff = _c.BassCutoff * SynthCutoff, CutEnv = 350f, Reso = 0.9f,
+			Drive = _c.BassDrive * SynthDrive, Pan = 0f,
 		};
 		var sub = new Patch
 		{
 			Osc = 2, Voices = 1, Detune = 0f,
 			Amp = amp * 0.4f, Attack = 0.004f, Decay = decaySec,
-			Sustain = sustain, Sustained = true,
-			Cutoff = _c.BassCutoff * cutoff, CutEnv = 350f, Reso = 0.9f,
-			Drive = _c.BassDrive * drive, Pan = 0f,
+			Sustain = SynthSustain, Sustained = true,
+			Cutoff = _c.BassCutoff * SynthCutoff, CutEnv = 350f, Reso = 0.9f,
+			Drive = _c.BassDrive * SynthDrive, Pan = 0f,
 		};
 		ApplyVoicing( ref body, vc ); ApplyVoicing( ref sub, vc );
 		RenderPatch( at, dur, Midi( midi ), body, mono: true );
