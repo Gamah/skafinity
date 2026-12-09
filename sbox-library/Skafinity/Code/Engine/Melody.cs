@@ -623,8 +623,12 @@ public sealed partial class MusicGen
 			var vc = Roll( ex, midi, prevMidi, exprRng, (float)_time.SpanSeconds( h.Tick, len ),
 					BendBias( len, pu ) );
 			prevMidi = midi;
-			RenderLeadNote( _time.TickToSample( h.Tick ), _time.SpanSamples( h.Tick, len * 0.92 ),
-				midi, amp * NoteGain( h.Vel ), _time.SpanSeconds( h.Tick, len ) * 0.8,
+			// Metal's run takes the second half of the note it leaves: one hand on one string lets
+			// go of the note to play it, so the note stops where the run starts.
+			bool run = _prof.Lead == LeadStyle.Shred && len >= Timing.TicksPerBeat && rng.Chance( 0.18f );
+			int held = run ? len / 2 : len;
+			RenderLeadNote( _time.TickToSample( h.Tick ), _time.SpanSamples( h.Tick, held * 0.92 ),
+				midi, amp * NoteGain( h.Vel ), _time.SpanSeconds( h.Tick, held ) * 0.8,
 				drive, vc );
 
 			// The genre's own hand on the same tune: country punctuates it with double-stops, metal
@@ -635,7 +639,7 @@ public sealed partial class MusicGen
 			if ( _prof.Lead == LeadStyle.DoubleStop && len >= Timing.TicksPerEighth * 2
 				&& rng.Chance( DoubleStopChance ) )
 				EmitDoubleStop( h.Tick, len, degree, amp * NoteGain( h.Vel ) );
-			else if ( _prof.Lead == LeadStyle.Shred && len >= Timing.TicksPerBeat && rng.Chance( 0.18f ) )
+			else if ( run )
 				for ( int k = 1; k <= 3; k++ )
 				{
 					int m2 = ScaleMidi( melBase, degree + k );
