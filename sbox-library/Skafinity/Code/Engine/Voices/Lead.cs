@@ -319,17 +319,17 @@ public sealed partial class MusicGen
 		return best;
 	}
 
-	/// <summary>Per-genre lead level, measured with `--levels`. The lead carries the tune, so it
-	/// sits over the kit rather than level with it, under the suite's "the lead does not dominate"
-	/// ceiling. Each instrument model's own Level holds the model to this.</summary>
+	/// <summary>Per-genre lead level against the kit. The lead carries the tune, so it sits over the
+	/// kit rather than level with it, under the suite's "the lead does not dominate" ceiling. Each
+	/// instrument model's own Level holds the model to this.</summary>
 	float LeadLevel() => _genre switch
 	{
 		0 => 1.19f,   // ska horn or organ
-		1 => 0.80f,   // rock
-		2 => 0.67f,   // country: one note, with the odd double-stop under it
-		3 => 1.21f,   // metal: it is supposed to be on top
-		4 => 0.81f,   // punk: it doubles the guitar, and two of everything is loud
-		_ => 1.25f,   // pop: the hook IS the song
+		1 => 1.69f,   // rock
+		2 => 1.535f,  // country: one note, with the odd double-stop under it
+		3 => 2.253f,  // metal: it is supposed to be on top
+		4 => 1.814f,  // punk: it doubles the guitar, and two of everything is loud
+		_ => 1.806f,  // pop: the hook IS the song
 	};
 
 	/// <summary>Sound one lead note on the song's lead instrument: the ska horn or organ, a lead

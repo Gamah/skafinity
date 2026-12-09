@@ -32,8 +32,10 @@ static class LeadOrgan
 	public const float ReleaseSec = 0.012f;
 	const float AttackSec = 0.004f;
 
-	/// <summary>The organ's gain into the mix, measured with --levels against the kit.</summary>
+	/// <summary>How hard the organ drives its preamp. The output is normalised after the clipper,
+	/// so this is colour, not loudness; <see cref="OutLevel"/> is the loudness.</summary>
 	const float Level = 0.45f;
+	const float OutLevel = 1.274f;
 
 	/// <summary>A tonewheel note: one sine per drawbar, gated (an organ key has no decay), with
 	/// percussion, key click and the rotary speaker; then the speaker's preamp, softly driven.</summary>
@@ -85,7 +87,7 @@ static class LeadOrgan
 			s = Math.Tanh( s * Level * Drive ) * norm * env;
 			float c = (float)(clickLp.Run( LeadSynth.Noise( ref seed ) ) * click);
 			click *= clickStep;
-			o.Add( i, (float)s + c );
+			o.Add( i, ((float)s + c) * OutLevel );
 		}
 	}
 }
