@@ -21,6 +21,9 @@ public sealed partial class MusicGen
 	// downstrokes put 5 dB more energy into the mix than rock's placed riff at the same balance,
 	// which is exactly the "the backing is too loud" the comp rewrite exposed. The comp is meant
 	// to sit UNDER the kit — it is the bed, not the song.
+	// The notes EmitGuitar plays take Drive and Level from here and their sound from
+	// RhythmGtrRig; CutEnv and Reso reach only the ending's chord, which Compose.cs builds as a
+	// synth patch.
 	(float Drive, float CutEnv, float Reso, float Level) RhythmGtrTone() => _genre switch
 	{
 		// Ska-punk plays this voice only in its LOUD sections (the verses are the skank), so this is the
@@ -87,20 +90,76 @@ public sealed partial class MusicGen
 	void EmitGuitar( int tick, int durTicks, int midi, float vel, bool ring, int voices,
 		float nudgeMs = 0f )
 	{
-		var (drive, cutEnv, reso, level) = RhythmGtrTone();
+		var (drive, _, _, level) = RhythmGtrTone();
 		int dur = _time.SpanSamples( tick, durTicks );
-		double dec = _time.SpanSeconds( tick, durTicks ) * (ring ? 0.8 : 0.3);
 		int at = _time.TickToSample( tick ) + (int)(nudgeMs * 0.001f * _sr);
+		int first = _events.Count;
+		// Read as a guitar by GuitarSynth.Render, not as a synth patch: see there.
 		RenderPatch( at, dur, Midi( midi ), new Patch
 		{
-			Osc = 1, Voices = 2, Detune = _c.Detune * 0.5f,
+			Osc = GuitarModel, Voices = 1,
 			Amp = _c.RhythmGtrVol * _c.RhythmGtrBalance * level * _midMul / Math.Max( 1, voices )
 				* NoteGain( vel ) * _compTrim,
-			Attack = 0.002f, Decay = dec, Sustain = ring ? 0.45f : 0f, Sustained = ring,
-			Cutoff = _c.RhythmGtrCutoff, CutEnv = cutEnv, Reso = reso,
-			Drive = drive, Pan = 0f,
+			Sustained = ring, Breath = Math.Clamp( vel, 0f, 1f ),
+			Cutoff = _c.RhythmGtrCutoff, Drive = drive, Pan = 0f,
 		} );
+		// The pitched render (Synth/Render.cs) does not dispatch on GuitarModel, so each take is
+		// synthesised here at compose time, the way the kit is, and its queued event stays behind
+		// as the score's record of the note at an amplitude nothing can hear.
+		var rig = RhythmGtrRig( _genre );
+		for ( int k = first; k < _events.Count; k++ )
+		{
+			var ev = _events[k];
+			GuitarSynth.Render( _bufL, _bufR, ev, rig, _sr, 0, _bufL.Length );
+			if ( ev.P.Amp > 0f ) ev.P = new Patch { Voices = 1, Amp = 1e-30f, Cutoff = 100f };
+			_events[k] = ev;
+		}
 	}
+
+	/// <summary>The Patch.Osc that marks a note event as a rhythm-guitar note.</summary>
+	internal const int GuitarModel = 4;
+
+	/// <summary>
+	/// The rhythm guitar's rig, per genre: string, pickup, amp and cab (see GuitarRig). The
+	/// DISTORTION knob reaches the amp through <see cref="RhythmGtrTone"/>'s drive, which is
+	/// squared into the preamp's gain, and TONE is the treble shelf.
+	///
+	/// Country is a bridge single coil through a clean open-back combo: bright, twangy, a pickup
+	/// resonance high enough to keep the pick's edge. The driven genres are humbuckers into a
+	/// closed 4x12: the box thump, a break-up dip under a presence peak, nothing above ~6 kHz.
+	/// Metal cuts its lows before the clipper so the palm-muted chug stays tight rather than
+	/// farting out, and scoops the mids after it.
+	/// </summary>
+	internal static GuitarRig RhythmGtrRig( int genre ) => genre switch
+	{
+		2 => new GuitarRig   // country: Telecaster-style bridge pickup, clean combo
+		{
+			PickPos = 0.16f, PickHz = 2000f, RingT60 = 9f, RingDampHz = 20000f,
+			MuteT60 = 4f, MuteDampHz = 1500f, MutePickHz = 500f,
+			PickupPos = 0.09f, PickupHz = 3800f, PickupQ = 1.2f,
+			Gain = 0.25f, TightHz = 150f, TightDb = -2f, Bias = 0.1f, MidHz = 800f, MidDb = -1f,
+			CabLowHz = 70f, ThumpDb = 1f, DipHz = 1500f, DipDb = 0f,
+			PresenceHz = 3000f, PresenceDb = 3f, CabHighHz = 6500f, Level = 2.45f,
+		},
+		3 => new GuitarRig   // metal: high-gain humbucker, tight and scooped
+		{
+			PickPos = 0.12f, PickHz = 1500f, RingT60 = 6f, RingDampHz = 14000f,
+			MuteT60 = 4f, MuteDampHz = 1500f, MutePickHz = 500f,
+			PickupPos = 0.12f, PickupHz = 2400f, PickupQ = 1.2f,
+			Gain = 1f, TightHz = 400f, TightDb = -6f, Bias = 0.2f, MidHz = 900f, MidDb = -7f,
+			CabLowHz = 80f, ThumpDb = 5f, DipHz = 1300f, DipDb = -4f,
+			PresenceHz = 3000f, PresenceDb = 2f, CabHighHz = 5200f, Level = 1f,
+		},
+		_ => new GuitarRig   // rock, punk, ska-punk's chorus: humbucker crunch into a 4x12
+		{
+			PickPos = 0.14f, PickHz = 1500f, RingT60 = 6f, RingDampHz = 14000f,
+			MuteT60 = 4f, MuteDampHz = 1500f, MutePickHz = 500f,
+			PickupPos = 0.12f, PickupHz = 2400f, PickupQ = 1.1f,
+			Gain = 0.6f, TightHz = 250f, TightDb = -4f, Bias = 0.2f, MidHz = 700f, MidDb = 0f,
+			CabLowHz = 80f, ThumpDb = 5f, DipHz = 1300f, DipDb = -3f,
+			PresenceHz = 2800f, PresenceDb = 3f, CabHighHz = 5500f, Level = 1f,
+		},
+	};
 
 	// ── Rock: a two-bar riff motif ──
 	// Placed hits that ring, not an every-eighth chug. RhythmGtrChug shortens the ringing hits
