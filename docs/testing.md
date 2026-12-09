@@ -58,6 +58,10 @@ time goes.
   bars, at `bar.beat`, with their MIDI pitches and the section + chord each bar is on. The other
   two answer whole-song questions; this one reads a moment ("it goes wrong on the 48th beat").
   Double-tracking emits two takes a few ms apart, so adjacent near-identical rows are one note.
+- `-- --solo tag:n[:genre][:vibe] voice fromBar toBar [path]` writes one voice
+  (`all|guitar|skank|bass|keys|horns|lead|drums`) over a bar range, DRY (`MusicGen.RenderSolo`:
+  no mix leans, no room, no master), at one fixed gain, so two builds' files of a voice compare
+  by level as well as timbre. The wasm `RenderSolo` export is the same render.
 
 - `-- --stats [N]` is the only one that asks about a GENRE rather than a song: it sweeps N songs
   per genre (default 500) and prints how many distinct rhythm sections the genre can produce, how

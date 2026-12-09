@@ -57,6 +57,18 @@ public partial class Engine
 	internal static Span<byte> ChannelBytes( int channel )
 		=> MemoryMarshal.AsBytes( (channel == 0 ? _left : _right).AsSpan() );
 
+	// One voice over a bar range (MusicGen.RenderSolo), into the same buffers GenerateSong
+	// fills: read it back with ChannelBytes and SampleRate. Returns the frame count.
+	[JSExport]
+	internal static int RenderSolo( string seed, [JSMarshalAs<JSType.Array<JSType.Number>>] double[] cfg,
+		string voice, bool dry, int fromBar, int toBar )
+	{
+		var c = Cfg.From( cfg );
+		(_left, _right) = MusicGen.RenderSolo( seed, c, voice, dry, fromBar, toBar );
+		_sampleRate = c.SampleRate;
+		return _left.Length;
+	}
+
 	// Interleaved-stereo WAV bytes for download.
 	[JSExport]
 	internal static int GenerateWav( string seed, [JSMarshalAs<JSType.Array<JSType.Number>>] double[] cfg )

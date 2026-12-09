@@ -62,6 +62,16 @@ static class Program
 					"song.wav" ) );
 			return 0;
 		}
+		// --solo tag:n[:genre][:vibe] voice fromBar toBar [path]: one voice, dry, over a bar range.
+		int so = Array.IndexOf( args, "--solo" );
+		if ( so >= 0 && so + 4 < args.Length )
+		{
+			Solo( args[so + 1], args[so + 2], int.Parse( args[so + 3] ), int.Parse( args[so + 4] ),
+				so + 5 < args.Length && !args[so + 5].StartsWith( "-" ) ? args[so + 5]
+				: Path.Combine( Environment.GetFolderPath( Environment.SpecialFolder.UserProfile ),
+					"solo.wav" ) );
+			return 0;
+		}
 		if ( Array.IndexOf( args, "--levels" ) >= 0 ) { Levels(); return 0; }
 		// --stats [N]: the sweep — how much a genre varies from song to song, over N songs per
 		// genre. A DIAGNOSTIC: not in the section list below, not in CI, not in blessing. See
@@ -2624,6 +2634,44 @@ static class Program
 		Console.WriteLine( $"{seed}  genre {cfg.Genre} ({VibeCodec.Genres[cfg.Genre]})  "
 			+ $"-> {path}  ({wav.Length / (1024 * 1024)} MiB)" );
 	}
+
+	/// <summary>One voice of a seed, dry, as the A/B page renders it (<see cref="MusicGen.RenderSolo"/>),
+	/// written at the FIXED gain <see cref="SoloGain"/> rather than normalized, so two builds'
+	/// files of one voice compare by level as well as by timbre. Prints the pre-master level and
+	/// the render's wall clock.</summary>
+	static void Solo( string seed, string voice, int fromBar, int toBar, string path )
+	{
+		if ( Array.IndexOf( MusicGen.SoloVoices, voice ) < 0 )
+		{
+			Console.Error.WriteLine( $"'{voice}' is not a voice: {string.Join( "|", MusicGen.SoloVoices )}" );
+			Environment.Exit( 2 );
+		}
+		var (tag, n, cfg) = FromSeed( seed, 44100 );
+		var sw = System.Diagnostics.Stopwatch.StartNew();
+		var (l, r) = MusicGen.RenderSolo( SeedCodec.SongSeed( tag, n ), cfg, voice, true, fromBar, toBar );
+		double ms = sw.Elapsed.TotalMilliseconds;
+
+		float peak = 0; double sum = 0; int clipped = 0;
+		var pcm = new short[l.Length * 2];
+		for ( int i = 0; i < l.Length; i++ )
+		{
+			peak = Math.Max( peak, Math.Max( MathF.Abs( l[i] ), MathF.Abs( r[i] ) ) );
+			sum += (double)l[i] * l[i] + (double)r[i] * r[i];
+			for ( int ch = 0; ch < 2; ch++ )
+			{
+				float v = (ch == 0 ? l[i] : r[i]) * SoloGain;
+				if ( MathF.Abs( v ) > 1f ) clipped++;
+				pcm[i * 2 + ch] = (short)Math.Clamp( (int)MathF.Round( v * 32767f ), -32768, 32767 );
+			}
+		}
+		File.WriteAllBytes( path, MusicGen.WavFromSamples( pcm, 2, 44100 ) );
+		double rms = Math.Sqrt( sum / Math.Max( 1, 2 * l.Length ) );
+		Console.WriteLine( $"{seed} {voice} bars {fromBar}..{toBar}  {l.Length / 44100.0:0.0} s  "
+			+ $"pre-master rms {rms:0.0000} peak {peak:0.000}  render {ms:0} ms  -> {path}"
+			+ (clipped > 0 ? $"  ({clipped} samples clipped at gain {SoloGain})" : "") );
+	}
+
+	const float SoloGain = 0.15f;
 
 	static void Explain( string seed )
 	{

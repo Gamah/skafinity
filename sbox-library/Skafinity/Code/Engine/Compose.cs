@@ -196,6 +196,7 @@ public sealed partial class MusicGen
 		_drumLowMul = (1.2f - 0.4f * dt) * MixTrim( prof.Mix.Low );
 		_drumHighMul = (0.7f + 0.6f * dt) * MixTrim( prof.Mix.High );
 		_midMul = MixTrim( prof.Mix.Mid );
+		if ( _dry ) _drumLowMul = _drumHighMul = 1f;
 		int drumPush = (int)Math.Round( (0.5f - Math.Clamp( _c.DrumDrive, 0f, 1f )) * 2f * 0.13f * spe );
 
 		// Lay out the structure first — the time base is built over the song's full tick span,
@@ -759,5 +760,5 @@ public sealed partial class MusicGen
 
 	/// <summary>A genre mix trim, scaled by the runtime GENRE MIX amount so the whole per-genre
 	/// mix can be dialled back (or off) from skafinity.config.json without a rebuild.</summary>
-	float MixTrim( float trim ) => 1f + (trim - 1f) * Math.Clamp( _c.GenreMix, 0f, 2f );
+	float MixTrim( float trim ) => _dry ? 1f : 1f + (trim - 1f) * Math.Clamp( _c.GenreMix, 0f, 2f );
 }
