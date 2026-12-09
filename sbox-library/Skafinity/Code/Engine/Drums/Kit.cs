@@ -859,11 +859,11 @@ public sealed partial class MusicGen
 				k.With( clickLevel: 0f, beater: 0f, jitter: 0f ), pan );
 	}
 
-	const float KickKnockHz = 650f, KickKnock = 0.22f;
+	const float KickKnockHz = 650f, KickKnock = 0.3f;
 	const double KickKnockTau = 0.025;
-	/// <summary>The kick's level, set so one stroke carries the energy the kit's balance was
-	/// measured against.</summary>
-	const float KickTrim = 0.673f;
+	/// <summary>The kick's level. Above an energy match with the kit's balance: the modal kick rings
+	/// longer, so at equal energy each stroke lands softer.</summary>
+	const float KickTrim = 1f;
 
 	// One-pole high-pass coefficient (unconditionally stable).
 	float HpCoeff( float fc ) => (float)(1.0 / (1.0 + 2 * Math.PI * fc / _sr));
