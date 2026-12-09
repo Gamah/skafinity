@@ -124,11 +124,11 @@ grep, and "it compiles here" says nothing about the s&box whitelist (`docs/sbox.
 | `make fast` / `up` / `down` / `logs` | The container (`docs/deploy.md`). |
 | `make dist` / `test-dist` | The Pages tree and the one-file page, and booting the latter under node. |
 
-**A commit that changes anything the wasm build compiles re-publishes and re-stages
-`web/_framework` in that same commit.** The bundle is committed so a checkout runs without the
-SDK, which makes every commit a claim that the glue and the bundle agree. The Pages deploy packages
-the committed bundle rather than compiling it, so a forgotten re-stage is caught only by
-`check-bundle`.
+**The AOT publish (`make`) runs once, when a piece of work is ready to ship:** the last commit
+before it merges re-publishes and re-stages `web/_framework`. Intermediate commits on a branch
+leave the bundle stale; iterate with `make dev` and do not commit its bundle. The Pages deploy
+packages the committed bundle rather than compiling it, so `check-bundle` on the PR is what holds
+`master` to a current bundle (`docs/deploy.md`).
 
 The page must be served over http, the one-file artifact included; `file://` cannot load it.
 Every path in `web/` is relative, so it can be served from any subpath.
