@@ -128,8 +128,8 @@ public sealed partial class MusicGen
 	/// resonance high enough to keep the pick's edge. The driven genres are humbuckers into a
 	/// closed 4x12: the box thump, a break-up dip under a presence peak, nothing above ~6 kHz.
 	/// Metal cuts its lows before the clipper so the palm-muted chug stays tight rather than
-	/// farting out, and scoops the mids after it. Punk keeps the mids metal scoops and less of
-	/// the gain and presence: a wall of downstrokes, not a saw.
+	/// farting out, scoops the mids after it, and keeps its weight in the box thump and a dark top.
+	/// Punk plays an octave up with less gain and no scoop: body and midrange, not fizz.
 	/// </summary>
 	internal static GuitarRig RhythmGtrRig( int genre ) => genre switch
 	{
@@ -147,18 +147,18 @@ public sealed partial class MusicGen
 			PickPos = 0.12f, PickHz = 1500f, RingT60 = 6f, RingDampHz = 14000f,
 			MuteT60 = 4f, MuteDampHz = 1500f, MutePickHz = 500f,
 			PickupPos = 0.12f, PickupHz = 2400f, PickupQ = 1.2f,
-			Gain = 1f, TightHz = 400f, TightDb = -6f, Bias = 0.2f, MidHz = 900f, MidDb = -7f,
-			CabLowHz = 80f, ThumpDb = 5f, DipHz = 1300f, DipDb = -4f,
-			PresenceHz = 3000f, PresenceDb = 2f, CabHighHz = 5200f, Level = 1f,
+			Gain = 1f, TightHz = 400f, TightDb = -2f, Bias = 0.2f, MidHz = 900f, MidDb = -4f,
+			CabLowHz = 70f, ThumpDb = 7f, DipHz = 1300f, DipDb = -4f,
+			PresenceHz = 3000f, PresenceDb = -1f, CabHighHz = 3800f, Level = 0.9f,
 		},
-		4 => new GuitarRig   // punk: the same crunch with less gain, mids forward and less fizz
+		4 => new GuitarRig   // punk: an open crunch, less gain than rock, with the body left in
 		{
 			PickPos = 0.14f, PickHz = 1500f, RingT60 = 6f, RingDampHz = 14000f,
 			MuteT60 = 4f, MuteDampHz = 1500f, MutePickHz = 500f,
 			PickupPos = 0.12f, PickupHz = 2400f, PickupQ = 1.1f,
-			Gain = 0.4f, TightHz = 250f, TightDb = -4f, Bias = 0.25f, MidHz = 1000f, MidDb = 3f,
-			CabLowHz = 80f, ThumpDb = 4f, DipHz = 1300f, DipDb = -1f,
-			PresenceHz = 2800f, PresenceDb = 1f, CabHighHz = 4800f, Level = 0.94f,
+			Gain = 0.3f, TightHz = 150f, TightDb = 0f, Bias = 0.25f, MidHz = 1000f, MidDb = 0f,
+			CabLowHz = 70f, ThumpDb = 8f, DipHz = 1300f, DipDb = -1f,
+			PresenceHz = 2800f, PresenceDb = 0f, CabHighHz = 4200f, Level = 1.14f,
 		},
 		_ => new GuitarRig   // rock and ska-punk's chorus: humbucker crunch into a 4x12
 		{
