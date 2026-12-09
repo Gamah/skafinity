@@ -390,7 +390,7 @@ readonly struct TomTone
 			float.IsNaN( tilt ) ? Tilt : tilt, clickLevel < 0 ? ClickLevel : clickLevel, ClickSec );
 
 	public static readonly TomTone Default = new(
-		dur: 0.5f, decayFrac: 0.2, sag: 0.12f, tilt: 0f, clickLevel: 0.45f, clickSec: 0.006f );
+		dur: 0.5f, decayFrac: 0.12, sag: 0.12f, tilt: 0f, clickLevel: 0.45f, clickSec: 0.006f );
 }
 
 /// <summary>What the hi-hat does. Openness is a continuum and lives outside this — these are the
@@ -998,9 +998,10 @@ public sealed partial class MusicGen
 	void RenderTomAt( int start, float baseFreq, float gL, float gR, float amp, in TomTone k )
 	{
 		start = Math.Max( 0, start + _time.DrumPush );
-		// A bigger head rings longer: the measured fundamentals fall to −20 dB in 165 ms at 180 Hz
-		// and in 620 ms at 116 Hz, which is steeper than the 1/f a bare membrane gives, because a
-		// floor tom's shell is a bigger air cavity as well.
+		// A bigger head rings longer, in proportion to its period. Open, a close-miked tom rings far
+		// longer (Virtuosity Drums: −20 dB in 165 ms at 180 Hz, 620 ms at 116 Hz), but a fill plays
+		// toms a sixteenth apart and each ring has to clear before the next, as a gated rock tom's
+		// does: here −20 dB takes about 140 ms at 150 Hz and 240 ms on a floor tom.
 		float tau0 = (float)(k.Dur * k.DecayFrac) * MathF.Pow( TomTone.RefHz / baseFreq, TomTauPow );
 		int len = (int)(_sr * tau0 * TomRing);
 		var head = new ModalBank( baseFreq, DrumModes.TomRatio,
@@ -1033,12 +1034,12 @@ public sealed partial class MusicGen
 		}
 	}
 
-	const float TomTauPow = 2f;
+	const float TomTauPow = 1f;
 	const float TomShellHz = 1600f, TomShell = 0.5f;
 	const double TomShellTau = 0.065;
-	/// <summary>How long a tom rings, in time constants of its fundamental: −40 dB, under the kit.
+	/// <summary>How long a tom rings, in time constants of its fundamental: −26 dB, then a fade.
 	/// </summary>
-	const float TomRing = 4.6f;
+	const float TomRing = 3f;
 	/// <summary>A stick on a head is wood on skin, not a spark: nothing much above 5 kHz.</summary>
 	const float TomClickTop = 5000f;
 	/// <summary>The toms' level, set so one stroke carries the energy the kit's balance was
