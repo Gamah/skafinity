@@ -14,8 +14,13 @@ namespace Skafinity;
 // The per-voice `noise` draws being skipped are local — `noise` is a fresh per-block Rng, and
 // when the kit is muted nothing downstream reads it.
 //
-// EVERY VOICE IS PARAMETERISED BY A TONE STRUCT, and every struct's Default reproduces the
-// numbers the groove path has always played. A candidate tuning is an argument, not an edit, so
+// THE DRUM STREAM IS PART OF THE SCORE. `noise` also picks patterns, so a voice draws exactly
+// as many values from it as the draws after it are sequenced against: the kick one per click
+// sample, the snare and the hat one per sample of their tone's Dur. Everything else a voice
+// needs — a ring past Dur, a second noise layer — runs on the hit's own stream (HitSeed).
+//
+// EVERY VOICE IS PARAMETERISED BY A TONE STRUCT, and every struct's Default is what the groove
+// path plays. A candidate tuning is an argument, not an edit, so
 // the audition diagnostic can sweep one without the grooves hearing about it — which is what
 // lets a kit be chosen by listening rather than by rebuilding between takes.
 //
@@ -142,14 +147,15 @@ static class KitNuance
 
 // ── The tone structs ──
 
-/// <summary>The kick's body. Defaults are what the grooves have always played.</summary>
+/// <summary>The kick: the head's modes (DrumModes.KickRatio) under one glide, the beater's click
+/// and knock.</summary>
 readonly struct KickTone
 {
 	public readonly float Dur;          // seconds
-	public readonly double DecayFrac;   // decay time as a fraction of Dur
+	public readonly double DecayFrac;   // the fundamental's time constant, as a fraction of Dur
 	public readonly float StartHz;      // pitch at the attack
-	public readonly float DropHz;       // how far the pitch falls
-	public readonly float DropRate;     // how fast it falls (in units of 1/Dur)
+	public readonly float DropHz;       // how far the pitch falls to where the head settles
+	public readonly float DropRate;     // the glide's time constant is Dur / DropRate
 	public readonly float Drive;        // tanh drive on the body
 	public readonly float SubHz;
 	public readonly float SubLevel;
@@ -189,8 +195,8 @@ readonly struct KickTone
 			beater < 0 ? Beater : beater, BeaterSec, jitter < 0 ? Jitter : jitter );
 
 	public static readonly KickTone Default = new(
-		dur: 0.17f, decayFrac: 0.31, startHz: 127f, dropHz: 80f, dropRate: 2.6f, drive: 1.6f,
-		subHz: 44f, subLevel: 0.3f, subDecayFrac: 0.55, clickLevel: 0.55f, clickSec: 0.003f,
+		dur: 0.30f, decayFrac: 0.29, startHz: 98f, dropHz: 34f, dropRate: 37f, drive: 1.6f,
+		subHz: 44f, subLevel: 0f, subDecayFrac: 0.55, clickLevel: 0.30f, clickSec: 0.003f,
 		clickCut: 0f, beater: 0f, beaterSec: 0.023f, jitter: 0f );
 }
 
@@ -200,80 +206,86 @@ enum SnareHit { Hit, Ghost, Rimshot, CrossStick, SnaresOff }
 
 readonly struct SnareTone
 {
+	/// <summary>The stroke's length, and the window the drum stream pays one value a sample for.
+	/// The head and the wires ring on past it, off the hit's own stream.</summary>
 	public readonly float Dur;
+	/// <summary>The head's fundamental time constant, as a fraction of Dur.</summary>
 	public readonly double DecayFrac;
-	public readonly float Hz1, Hz2;
-	public readonly float Body2;      // level of the second shell partial
+	/// <summary>The head's fundamental; the rest of the drum is DrumModes.SnareRatio over it.</summary>
+	public readonly float Hz;
+	/// <summary>How far the stroke leans into the upper modes (DrumModes.Tilted): up for a rim,
+	/// down for a soft stroke.</summary>
+	public readonly float Tilt;
 	public readonly float BodyLevel;
-	public readonly float Sag;        // how far the shell pitch falls over the hit
+	public readonly float Sag;        // how far sharp the stroke pulls the head before it settles
 	public readonly float Wire;       // amount of snare-wire noise
 	public readonly float WireCut;    // wire high-pass corner
 	public readonly float WireDrive;
 	/// <summary>How hard this articulation is struck, relative to a plain backbeat.</summary>
 	public readonly float Level;
 	/// <summary>THE CRACK: a tight, fast band of noise at the attack — stick on rim, wood on wood.
-	/// It is what a rimshot and a cross-stick actually ARE. Reaching for them with the shell
-	/// partials instead is what makes a rimshot ring like a tom and a cross-stick read as a clave:
-	/// two loud sines with a slow decay are a pitched percussion instrument, whatever they are
-	/// labelled. 0 = no crack, which is the plain backbeat.</summary>
+	/// It is what a rimshot and a cross-stick actually ARE. Reaching for them with the head's
+	/// modes instead is what makes a rimshot ring like a tom and a cross-stick read as a clave.
+	/// 0 = no crack, which is the plain backbeat.</summary>
 	public readonly float CrackHz, CrackQ, CrackLevel;
 	public readonly double CrackDecayFrac;
 	/// <summary>A little low knock under the crack — the shell moving. Not a tone.</summary>
 	public readonly float ThudHz, ThudLevel;
+	/// <summary>The stick's own wood, ringing against the rim around CrackHz
+	/// (DrumModes.StickRatio). It is what a cross-stick's pitch is; a rimshot leaves it at 0.</summary>
+	public readonly float Knock;
 
-	public SnareTone( float dur, double decayFrac, float hz1, float hz2, float body2,
-		float bodyLevel, float sag, float wire, float wireCut, float wireDrive, float level,
+	public SnareTone( float dur, double decayFrac, float hz, float tilt, float bodyLevel, float sag,
+		float wire, float wireCut, float wireDrive, float level,
 		float crackHz = 0f, float crackQ = 0.35f, float crackLevel = 0f,
-		double crackDecayFrac = 0.10, float thudHz = 0f, float thudLevel = 0f )
+		double crackDecayFrac = 0.10, float thudHz = 0f, float thudLevel = 0f, float knock = 0f )
 	{
-		Dur = dur; DecayFrac = decayFrac; Hz1 = hz1; Hz2 = hz2; Body2 = body2;
+		Dur = dur; DecayFrac = decayFrac; Hz = hz; Tilt = tilt;
 		BodyLevel = bodyLevel; Sag = sag; Wire = wire; WireCut = wireCut; WireDrive = wireDrive;
 		Level = level;
 		CrackHz = crackHz; CrackQ = crackQ; CrackLevel = crackLevel;
-		CrackDecayFrac = crackDecayFrac; ThudHz = thudHz; ThudLevel = thudLevel;
+		CrackDecayFrac = crackDecayFrac; ThudHz = thudHz; ThudLevel = thudLevel; Knock = knock;
 	}
 
-	public SnareTone With( float dur = -1f, double decayFrac = -1.0, float hz1 = -1f, float hz2 = -1f,
+	public SnareTone With( float dur = -1f, double decayFrac = -1.0, float hz = -1f,
 		float bodyLevel = -1f, float sag = -1f, float wire = -1f, float wireCut = -1f,
 		float level = -1f, float crackHz = -1f, float crackLevel = -1f, float thudLevel = -1f )
 		=> new( dur < 0 ? Dur : dur, decayFrac < 0 ? DecayFrac : decayFrac,
-			hz1 < 0 ? Hz1 : hz1, hz2 < 0 ? Hz2 : hz2, Body2,
-			bodyLevel < 0 ? BodyLevel : bodyLevel, sag < 0 ? Sag : sag,
+			hz < 0 ? Hz : hz, Tilt, bodyLevel < 0 ? BodyLevel : bodyLevel, sag < 0 ? Sag : sag,
 			wire < 0 ? Wire : wire, wireCut < 0 ? WireCut : wireCut, WireDrive,
 			level < 0 ? Level : level, crackHz < 0 ? CrackHz : crackHz, CrackQ,
 			crackLevel < 0 ? CrackLevel : crackLevel, CrackDecayFrac, ThudHz,
-			thudLevel < 0 ? ThudLevel : thudLevel );
+			thudLevel < 0 ? ThudLevel : thudLevel, Knock );
 
 	public static readonly SnareTone Default = new(
-		dur: 0.15f, decayFrac: 0.32, hz1: 185f, hz2: 268f, body2: 0.6f, bodyLevel: 0.375f,
-		sag: 0.14f, wire: 0.6f, wireCut: 1350f, wireDrive: 1.2f, level: 1f );
+		dur: 0.15f, decayFrac: 0.20, hz: 228f, tilt: 0f, bodyLevel: 0.35f,
+		sag: 0.08f, wire: 0.21f, wireCut: 1200f, wireDrive: 1.2f, level: 1f );
 
-	/// <summary>The ghost note — the groove path's `ghost: true`, byte for byte.</summary>
+	/// <summary>The ghost note: shorter, and darker because the stick barely digs in.</summary>
 	public static readonly SnareTone Ghost = new(
-		dur: 0.06f, decayFrac: 0.3, hz1: 185f, hz2: 268f, body2: 0.6f, bodyLevel: 0.375f,
-		sag: 0.14f, wire: 0.6f, wireCut: 1350f, wireDrive: 1.2f, level: 0.3f );
+		dur: 0.06f, decayFrac: 0.3, hz: 228f, tilt: -0.4f, bodyLevel: 0.35f,
+		sag: 0.04f, wire: 0.21f, wireCut: 1200f, wireDrive: 1.2f, level: 0.25f );
 
-	/// <summary>Stick on rim and head together: the shell speaks louder and higher, the wires
-	/// crack harder, and the whole thing is shorter than a struck note.</summary>
+	/// <summary>Stick on rim and head together: the same drum speaking in its upper modes, the
+	/// wires cracking harder, and shorter than a struck note.</summary>
 	public static readonly SnareTone Rimshot = new(
-		dur: 0.14f, decayFrac: 0.20, hz1: 300f, hz2: 452f, body2: 0.5f, bodyLevel: 0.13f,
-		sag: 0.26f, wire: 0.95f, wireCut: 1900f, wireDrive: 2.6f, level: 1.25f,
-		crackHz: 3200f, crackQ: 0.55f, crackLevel: 2.2f, crackDecayFrac: 0.055 );
+		dur: 0.14f, decayFrac: 0.26, hz: 228f, tilt: 0.6f, bodyLevel: 0.45f,
+		sag: 0.10f, wire: 0.3f, wireCut: 1500f, wireDrive: 2.0f, level: 1.0f,
+		crackHz: 3200f, crackQ: 0.55f, crackLevel: 0.4f, crackDecayFrac: 0.055 );
 
-	/// <summary>Stick laid across the head, struck on the rim: a woody KNOCK. It is damped by the
-	/// hand holding the stick down, so it does not ring — and it is the ringing, not the pitch,
-	/// that makes a bright short tone read as a clave.</summary>
+	/// <summary>Stick laid across the head, struck on the rim: a woody KNOCK. The hand holding
+	/// the stick down damps the head, so the knock is the stick's wood and not the drum.</summary>
 	public static readonly SnareTone CrossStick = new(
-		dur: 0.05f, decayFrac: 0.085, hz1: 520f, hz2: 735f, body2: 0.45f, bodyLevel: 0.24f,
-		sag: 0.30f, wire: 0.07f, wireCut: 2400f, wireDrive: 1.0f, level: 0.85f,
-		crackHz: 1750f, crackQ: 0.75f, crackLevel: 1.3f, crackDecayFrac: 0.10,
-		thudHz: 155f, thudLevel: 0.34f );
+		dur: 0.05f, decayFrac: 0.3, hz: 228f, tilt: -0.3f, bodyLevel: 0.45f,
+		sag: 0.04f, wire: 0.07f, wireCut: 2400f, wireDrive: 1.0f, level: 0.12f,
+		crackHz: 1750f, crackQ: 0.75f, crackLevel: 1.2f, crackDecayFrac: 0.10,
+		thudHz: 155f, thudLevel: 0.34f, knock: 1f );
 
-	/// <summary>Wires thrown off: no crack, just the shell — which is what makes it read as a
+	/// <summary>Wires thrown off: no crack, just the head — which is what makes it read as a
 	/// tom rather than as a quiet snare.</summary>
 	public static readonly SnareTone SnaresOff = new(
-		dur: 0.22f, decayFrac: 0.30, hz1: 178f, hz2: 253f, body2: 0.62f, bodyLevel: 0.52f,
-		sag: 0.22f, wire: 0.04f, wireCut: 1350f, wireDrive: 1.0f, level: 1f );
+		dur: 0.22f, decayFrac: 0.40, hz: 222f, tilt: 0f, bodyLevel: 0.5f,
+		sag: 0.10f, wire: 0.04f, wireCut: 1350f, wireDrive: 1.0f, level: 1f );
 
 	public static SnareTone For( SnareHit h ) => h switch
 	{
@@ -349,31 +361,32 @@ readonly struct TomKit
 
 readonly struct TomTone
 {
+	/// <summary>Dur × DecayFrac is the fundamental's time constant for a drum at
+	/// <see cref="RefHz"/>; a bigger drum rings longer (see RenderTomAt).</summary>
 	public readonly float Dur;
 	public readonly double DecayFrac;
-	public readonly float Sag;            // how far the head's pitch falls over the hit
-	public readonly float SnapMul;        // the inharmonic upper partial, as a ratio
-	public readonly float SnapLevel;
-	public readonly double SnapDecayFrac;
+	public readonly float Sag;            // how far sharp the stroke pulls the head before it settles
+	/// <summary>How far the stroke leans into the upper modes (DrumModes.Tilted).</summary>
+	public readonly float Tilt;
 	public readonly float ClickLevel;     // stick attack
 	public readonly float ClickSec;
 
-	public TomTone( float dur, double decayFrac, float sag, float snapMul, float snapLevel,
-		double snapDecayFrac, float clickLevel, float clickSec )
+	public const float RefHz = 150f;
+
+	public TomTone( float dur, double decayFrac, float sag, float tilt, float clickLevel,
+		float clickSec )
 	{
-		Dur = dur; DecayFrac = decayFrac; Sag = sag; SnapMul = snapMul; SnapLevel = snapLevel;
-		SnapDecayFrac = snapDecayFrac; ClickLevel = clickLevel; ClickSec = clickSec;
+		Dur = dur; DecayFrac = decayFrac; Sag = sag; Tilt = tilt;
+		ClickLevel = clickLevel; ClickSec = clickSec;
 	}
 
 	public TomTone With( float dur = -1f, double decayFrac = -1.0, float sag = -1f,
-		float snapLevel = -1f, float clickLevel = -1f )
+		float tilt = float.NaN, float clickLevel = -1f )
 		=> new( dur < 0 ? Dur : dur, decayFrac < 0 ? DecayFrac : decayFrac, sag < 0 ? Sag : sag,
-			SnapMul, snapLevel < 0 ? SnapLevel : snapLevel, SnapDecayFrac,
-			clickLevel < 0 ? ClickLevel : clickLevel, ClickSec );
+			float.IsNaN( tilt ) ? Tilt : tilt, clickLevel < 0 ? ClickLevel : clickLevel, ClickSec );
 
 	public static readonly TomTone Default = new(
-		dur: 0.18f, decayFrac: 0.3, sag: 0.22f, snapMul: 2.5f, snapLevel: 0.5f,
-		snapDecayFrac: 0.06, clickLevel: 0.45f, clickSec: 0.006f );
+		dur: 0.5f, decayFrac: 0.2, sag: 0.12f, tilt: 0f, clickLevel: 0.45f, clickSec: 0.006f );
 }
 
 /// <summary>What the hi-hat does. Openness is a continuum and lives outside this — these are the
@@ -384,6 +397,8 @@ readonly struct HatTone
 {
 	public readonly float ClosedDur, OpenDur;
 	public readonly double DecayFrac;
+	/// <summary>The brightness corner: the metal bands are tilted down below a quarter of it
+	/// (see RenderHat).</summary>
 	public readonly float ClosedCut, OpenCut;
 	public readonly float Level;
 	public readonly float LowThud;      // the foot's pedal-board thump; 0 for a stick hit
@@ -428,7 +443,7 @@ readonly struct HatTone
 	/// than a struck closed hat and carrying the board's own thump.</summary>
 	public static readonly HatTone Foot = new(
 		closedDur: 0.085f, openDur: 0.085f, decayFrac: 0.34, closedCut: 3400f, openCut: 3400f,
-		level: 0.9f, lowThud: 0.16f, attackSec: 0.011f );
+		level: 1.09f, lowThud: 0.16f, attackSec: 0.011f );
 
 	/// <summary>Foot splash: opened and closed again in one motion — a short open hat with a
 	/// bright top and no tail to speak of.</summary>
@@ -452,7 +467,7 @@ readonly struct HatTone
 /// laws. The first attempt spent them on a MODE FOREST: ~390 resolved partials for the ride, each
 /// with its own ring time. It was accurate, and it was wrong twice over — it cost ~250 ms of CPU a
 /// hit, and it out-detailed every other voice in the engine by two orders of magnitude. The rest of
-/// this kit is two or three sines and some filtered noise; a cymbal built to a different standard
+/// this kit is a handful of modes and some filtered noise; a cymbal built to a different standard
 /// does not sit in that mix at any level, because the problem is not that it is loud. So the laws
 /// are kept and the spelling is not:
 ///
@@ -759,9 +774,9 @@ public sealed partial class MusicGen
 	}
 
 	// ── Kick ──
-	// The kit's three struck voices take a LEVEL, defaulting to 1 so the groove path reads
-	// exactly as it did. It exists for the fill, which is a phrase and needs dynamics: an even
-	// stream of equally-loud hits reads as a wall however few of them there are.
+	// The kit's three struck voices take a LEVEL, defaulting to 1. It exists for the fill, which
+	// is a phrase and needs dynamics: an even stream of equally-loud hits reads as a wall however
+	// few of them there are.
 	void RenderKick( int start, Rng noise, float amp = 1f )
 		=> RenderKick( start, noise, amp, KickTone.Default, 0f );
 
@@ -787,32 +802,53 @@ public sealed partial class MusicGen
 		if ( pan != 0f ) StereoGains( pan, out gL, out gR );
 
 		int dur = (int)(_sr * k.Dur);
-		double decay = dur * k.DecayFrac;
+		float settled = MathF.Max( 20f, k.StartHz - k.DropHz ) * jp;
+		float tau0 = (float)(k.Dur * k.DecayFrac);
+		var body = new ModalBank( settled, DrumModes.KickRatio, DrumModes.KickGain,
+			DrumModes.Taus( DrumModes.KickTau, tau0 ), _sr );
+		// The glide relaxes rather than ramps: the head is stretched by the stroke and lets go
+		// exponentially, so most of the fall happens in the first few milliseconds.
+		float glide = k.StartHz * jp / settled - 1f;
+		float glideStep = (float)Math.Exp( -k.DropRate / (_sr * (double)k.Dur) );
+		float drive = MathF.Max( 0.01f, k.Drive ), driveNorm = 1f / DrumClip.Tanh( drive );
 		double subDecay = dur * k.SubDecayFrac;
-		double phase = 0, subPhase = 0;
-		// noise.Next() only fires inside the click below, so changing dur/decay here does NOT
-		// shift the drum RNG stream (patterns are preserved).
+		double subPhase = 0;
+		// The drum stream pays one value per click sample and nothing else, so the body's length
+		// is free and the patterns drawn after this hit are not.
 		int clickLen = (int)(_sr * k.ClickSec);
-		float ca = k.ClickCut > 0f ? LpCoeff( k.ClickCut ) : 0f;
-		float clickLp = 0f;
+		var clickLp = new DrumSvf( k.ClickCut > 0f ? k.ClickCut : _sr * 0.45f, 0.7f, _sr );
+		// The beater's knock on the head: a short mid-band thump under the click, which is where a
+		// kick is heard on small speakers and the modes alone leave empty.
+		var knock = new DrumSvf( KickKnockHz, 0.9f, _sr );
+		float knockEnv = KickKnock, knockStep = (float)Math.Exp( -1.0 / (_sr * KickKnockTau) );
+		uint ns = HitSeed( start ) ^ 0x6b1d;
+		float gain = amp * jl * KickTrim * _c.KickVol * _c.KickBalance * _drumGain * _drumLowMul;
 		int end = Math.Min( _bufL.Length, start + dur );
+		// The last 20 ms fade, so a cut tail never clicks.
+		int fade = Math.Max( 1, (int)(_sr * 0.02f) );
 		for ( int i = 0; start + i < end; i++ )
 		{
-			float t = (float)i / dur;
-			phase += (k.StartHz - k.DropHz * MathF.Min( 1f, t * k.DropRate )) * jp / _sr;
-			subPhase += k.SubHz / _sr;
-			float env = (float)Math.Exp( -i / decay );
-			float subEnv = (float)Math.Exp( -i / subDecay );
-			float body = (float)Math.Tanh( MathF.Sin( (float)(phase * 2 * Math.PI) ) * k.Drive ) * env;
-			float sub = MathF.Sin( (float)(subPhase * 2 * Math.PI) ) * k.SubLevel * subEnv;
-			float click = 0f;
+			float b = body.Next( 1f + glide );
+			glide *= glideStep;
+			float v = DrumClip.Tanh( b * drive ) * driveNorm;
+			if ( k.SubLevel > 0f )
+			{
+				subPhase += k.SubHz / _sr;
+				v += MathF.Sin( (float)(subPhase * 2 * Math.PI) ) * k.SubLevel * (float)Math.Exp( -i / subDecay );
+			}
 			if ( i < clickLen )
 			{
 				float cn = noise.Next() * 2f - 1f;
-				if ( k.ClickCut > 0f ) { clickLp += ca * (cn - clickLp); cn = clickLp; }
-				click = cn * k.ClickLevel * (1f - i / (float)clickLen);
+				v += clickLp.Low( cn ) * k.ClickLevel * (1f - i / (float)clickLen);
 			}
-			float v = (body + sub + click) * amp * jl * _c.KickVol * _c.KickBalance * _drumGain * _drumLowMul;
+			if ( knockEnv > 1e-4f )
+			{
+				v += knock.Band( HitNext( ref ns ) ) * knockEnv;
+				knockEnv *= knockStep;
+			}
+			int rem = dur - i;
+			if ( rem < fade ) v *= rem / (float)fade;
+			v *= gain;
 			_bufL[start + i] += v * gL; _bufR[start + i] += v * gR;
 		}
 
@@ -822,6 +858,12 @@ public sealed partial class MusicGen
 			RenderKick( start + (int)(_sr * k.BeaterSec), noise, amp * k.Beater,
 				k.With( clickLevel: 0f, beater: 0f, jitter: 0f ), pan );
 	}
+
+	const float KickKnockHz = 650f, KickKnock = 0.22f;
+	const double KickKnockTau = 0.025;
+	/// <summary>The kick's level, set so one stroke carries the energy the kit's balance was
+	/// measured against.</summary>
+	const float KickTrim = 0.673f;
 
 	// One-pole high-pass coefficient (unconditionally stable).
 	float HpCoeff( float fc ) => (float)(1.0 / (1.0 + 2 * Math.PI * fc / _sr));
@@ -837,42 +879,74 @@ public sealed partial class MusicGen
 	{
 		if ( _drumGain <= 0f ) return;
 		start = Math.Max( 0, start + _time.DrumPush );
-		// dur and the single noise.Next()/sample are kept exactly so the drum RNG stream
-		// is unchanged — only the timbre is a parameter.
+		// The drum stream pays one value per sample of Dur, exactly, so the patterns drawn after
+		// this hit do not move with its timbre. Past Dur the noise is the hit's own stream.
 		int dur = (int)(_sr * s.Dur);
-		double decay = dur * s.DecayFrac;
-		double phase = 0, phase2 = 0;
-		float amp2 = level * _c.SnareVol * _c.SnareBalance * s.Level * _drumGain;
-		float a = HpCoeff( s.WireCut );
+		float tau0 = (float)(s.Dur * s.DecayFrac);
+		int len = Math.Max( dur, (int)(_sr * tau0 * SnareWireTau * SnareRing) );
+		var head = new ModalBank( s.Hz, DrumModes.SnareRatio,
+			DrumModes.Tilted( DrumModes.SnareGain, DrumModes.SnareRatio, s.Tilt ),
+			DrumModes.Taus( DrumModes.SnareTau, tau0 ), _sr );
+		float glide = s.Sag, glideStep = (float)Math.Exp( -1.0 / (_sr * tau0 * 0.5) );
+		float amp2 = level * _c.SnareVol * _c.SnareBalance * s.Level * _drumGain * SnareTrim;
+		var wireHp = new DrumSvf( s.WireCut, 0.7f, _sr );
+		var wireLp = new DrumSvf( SnareWireTop, 0.7f, _sr );
+		// The wires sit on the bottom head and are thrown by it a moment after the stick lands.
+		int wireRise = Math.Max( 1, (int)(_sr * 0.0015f) );
+		float env = 1f, envStep = (float)Math.Exp( -1.0 / (_sr * tau0 * SnareWireTau) );
 		var crack = s.CrackLevel > 0f ? new BandPass( s.CrackHz, s.CrackQ, _sr ) : default;
-		double crackDecay = dur * s.CrackDecayFrac;
+		float crackEnv = s.CrackLevel, crackStep = (float)Math.Exp( -1.0 / (dur * s.CrackDecayFrac) );
+		var knock = s.Knock > 0f
+			? new ModalBank( s.CrackHz, DrumModes.StickRatio, DrumModes.StickGain,
+				DrumModes.Taus( DrumModes.StickTau, SnareKnockTau ), _sr )
+			: default;
 		double thudPhase = 0;
-		float inPrev = 0f, outPrev = 0f;
-		int end = Math.Min( _bufL.Length, start + dur );
+		uint ns = HitSeed( start ) ^ 0x5a3e;
+		int end = Math.Min( _bufL.Length, start + len );
+		int fade = Math.Max( 1, (int)(_sr * 0.02f) );
 		for ( int i = 0; start + i < end; i++ )
 		{
-			float t = (float)i / dur;
-			float env = (float)Math.Exp( -i / decay );
-			float drop = 1f - s.Sag * t;       // shell pitch sags a touch → "dow"
-			phase += s.Hz1 * drop / _sr;
-			phase2 += s.Hz2 * drop / _sr;
-			float n = noise.Next() * 2f - 1f;
-			float hp = a * (outPrev + n - inPrev); inPrev = n; outPrev = hp;
-			float body = (MathF.Sin( (float)(phase * 2 * Math.PI) )
-				+ MathF.Sin( (float)(phase2 * 2 * Math.PI) ) * s.Body2) * s.BodyLevel;
-			float v = ((float)Math.Tanh( hp * s.WireDrive ) * s.Wire + body) * env;
-			if ( s.CrackLevel > 0f )
-				v += crack.Next( n ) * s.CrackLevel * (float)Math.Exp( -i / crackDecay );
+			float n = i < dur ? noise.Next() * 2f - 1f : HitNext( ref ns );
+			float w = wireLp.Low( wireHp.High( n ) );
+			float wenv = env * (i < wireRise ? i / (float)wireRise : 1f);
+			float v = DrumClip.Tanh( w * s.WireDrive ) * s.Wire * wenv;
+			v += head.Next( 1f + glide ) * s.BodyLevel;
+			glide *= glideStep;
+			env *= envStep;
+			if ( crackEnv > 1e-4f )
+			{
+				v += crack.Next( n ) * crackEnv;
+				crackEnv *= crackStep;
+			}
+			if ( s.Knock > 0f ) v += knock.Next( 1f ) * s.Knock * SnareKnockLevel;
 			if ( s.ThudLevel > 0f )
 			{
 				thudPhase += s.ThudHz / _sr;
 				v += MathF.Sin( (float)(thudPhase * 2 * Math.PI) ) * s.ThudLevel
 					* (float)Math.Exp( -i / (dur * 0.09) );
 			}
+			int rem = len - i;
+			if ( rem < fade ) v *= rem / (float)fade;
 			v = v * amp2;
 			_bufL[start + i] += v; _bufR[start + i] += v;
 		}
 	}
+
+	/// <summary>How long the wires ring, in their own time constants: −30 dB, where the kit
+	/// around a snare covers it. A tail rendered past that is a ghost note's ring filling the
+	/// silence between the strokes of a sparse groove, which is not what a sparse groove is.
+	/// </summary>
+	const float SnareRing = 3.5f;
+	/// <summary>The wires outlive the head's fundamental: the head is damped by the wires lying
+	/// on it, and the wires keep buzzing on what is left.</summary>
+	const float SnareWireTau = 1.6f;
+	/// <summary>Where the wires stop: real snare wires have little above 7 kHz, and white
+	/// noise up there is what made a snare read as a hi-hat stacked on a tom.</summary>
+	const float SnareWireTop = 7000f;
+	const float SnareKnockTau = 0.045f, SnareKnockLevel = 0.5f;
+	/// <summary>The snare's level, set so one stroke carries the energy the kit's balance was
+	/// measured against.</summary>
+	const float SnareTrim = 1.46f;
 
 	internal void RenderSnare( int start, Rng noise, SnareHit hit, float amp = 1f )
 		=> RenderSnare( start, noise, amp, SnareTone.For( hit ) );
@@ -895,7 +969,7 @@ public sealed partial class MusicGen
 		float toAmp = 0.85f, float spacingMs = 26f )
 	{
 		int step = Math.Max( 1, (int)(_sr * spacingMs * 0.001f) );
-		var tone = SnareTone.Default.With( dur: 0.05f, decayFrac: 0.26, wire: 0.85f );
+		var tone = SnareTone.Default.With( dur: 0.05f, decayFrac: 0.26, wire: 0.24f );
 		for ( int i = 0, at = 0; at < spanSamples; i++, at += step )
 		{
 			float u = spanSamples <= step ? 1f : at / (float)spanSamples;
@@ -920,30 +994,52 @@ public sealed partial class MusicGen
 	void RenderTomAt( int start, float baseFreq, float gL, float gR, float amp, in TomTone k )
 	{
 		start = Math.Max( 0, start + _time.DrumPush );
-		int dur = (int)(_sr * k.Dur);
-		double decay = dur * k.DecayFrac;
-		double attackDecay = dur * k.SnapDecayFrac;   // fast-decaying upper partial → beater "snap"
-		double phase = 0, phase2 = 0;
+		// A bigger head rings longer: the measured fundamentals fall to −20 dB in 165 ms at 180 Hz
+		// and in 620 ms at 116 Hz, which is steeper than the 1/f a bare membrane gives, because a
+		// floor tom's shell is a bigger air cavity as well.
+		float tau0 = (float)(k.Dur * k.DecayFrac) * MathF.Pow( TomTone.RefHz / baseFreq, TomTauPow );
+		int len = (int)(_sr * tau0 * TomRing);
+		var head = new ModalBank( baseFreq, DrumModes.TomRatio,
+			DrumModes.Tilted( DrumModes.TomGain, DrumModes.TomRatio, k.Tilt ),
+			DrumModes.Taus( DrumModes.TomTau, tau0 ), _sr );
+		float glide = k.Sag, glideStep = (float)Math.Exp( -1.0 / (_sr * tau0 * 0.5) );
 		uint ns = HitSeed( start );
 		int clickLen = (int)(_sr * k.ClickSec);
-		int end = Math.Min( _bufL.Length, start + dur );
+		var clickLp = new DrumSvf( TomClickTop, 0.7f, _sr );
+		// The shell and the far head answering: a band of noise round 1.6 kHz that rings with the
+		// drum rather than with the stick. The modes stop under 4.3× the fundamental and a tom's
+		// presence is above that.
+		var shell = new DrumSvf( TomShellHz, 0.5f, _sr );
+		float shellEnv = TomShell, shellStep = (float)Math.Exp( -1.0 / (_sr * TomShellTau) );
+		float gain = amp * TomTrim * _c.TomVol * _c.TomBalance * _drumGain * _drumLowMul;
+		int end = Math.Min( _bufL.Length, start + len );
+		int fade = Math.Max( 1, (int)(_sr * 0.02f) );
 		for ( int i = 0; start + i < end; i++ )
 		{
-			float t = (float)i / dur;
-			float pf = baseFreq * (1f - k.Sag * t);    // pitch sag: how far the head lets go
-			phase += pf / _sr;
-			phase2 += pf * k.SnapMul / _sr;            // inharmonic upper partial for attack snap
-			float env = (float)Math.Exp( -i / decay );
-			float aenv = (float)Math.Exp( -i / attackDecay );
-			float body = MathF.Sin( (float)(phase * 2 * Math.PI) ) * env;
-			float snap = MathF.Sin( (float)(phase2 * 2 * Math.PI) ) * aenv * k.SnapLevel;
-			float click = 0f;
-			if ( i < clickLen )
-				click = HitNext( ref ns ) * k.ClickLevel * (1f - i / (float)clickLen);
-			float v = (body + snap + click) * amp * _c.TomVol * _c.TomBalance * _drumGain * _drumLowMul;
+			float v = head.Next( 1f + glide );
+			glide *= glideStep;
+			float n = HitNext( ref ns );
+			if ( i < clickLen ) v += clickLp.Low( n ) * k.ClickLevel * (1f - i / (float)clickLen);
+			v += shell.Band( n ) * shellEnv;
+			shellEnv *= shellStep;
+			int rem = len - i;
+			if ( rem < fade ) v *= rem / (float)fade;
+			v *= gain;
 			_bufL[start + i] += v * gL; _bufR[start + i] += v * gR;
 		}
 	}
+
+	const float TomTauPow = 2f;
+	const float TomShellHz = 1600f, TomShell = 0.32f;
+	const double TomShellTau = 0.065;
+	/// <summary>How long a tom rings, in time constants of its fundamental: −40 dB, under the kit.
+	/// </summary>
+	const float TomRing = 4.6f;
+	/// <summary>A stick on a head is wood on skin, not a spark: nothing much above 5 kHz.</summary>
+	const float TomClickTop = 5000f;
+	/// <summary>The toms' level, set so one stroke carries the energy the kit's balance was
+	/// measured against.</summary>
+	const float TomTrim = 0.58f;
 
 	// ── Hats ──
 
@@ -976,7 +1072,13 @@ public sealed partial class MusicGen
 			: h.ClosedCut * MathF.Pow( h.OpenCut / h.ClosedCut, u );
 		int dur = (int)(_sr * durSec);
 		double decay = dur * h.DecayFrac;
-		float a = HpCoeff( cut );
+		float a = HpCoeff( cut * HatTiltFrac );
+		var metal = new DrumSvf[HatBandHz.Length];
+		// A pair that closes slower and looser is darker all the way up, not only at the corner.
+		float shift = MathF.Sqrt( MathF.Min( 1f, cut / HatRefCut ) );
+		for ( int b = 0; b < metal.Length; b++ )
+			metal[b] = new DrumSvf( HatBandHz[b] * shift, HatBandQ, _sr );
+		int fade = Math.Max( 1, (int)(_sr * 0.006f) );
 		// The choke itself: the cymbals meeting is a fast release, not a cut — a hard stop
 		// clicks, and a drummer's foot is not instantaneous either.
 		float chokeStep = (float)Math.Exp( -1.0 / Math.Max( 1.0, _sr * 0.012 ) );
@@ -998,7 +1100,13 @@ public sealed partial class MusicGen
 			}
 			float n = noise.Next() * 2f - 1f;
 			float hp = a * (outPrev + n - inPrev); inPrev = n; outPrev = hp;
-			float v = hp * env;
+			float m = 0f;
+			for ( int b = 0; b < metal.Length; b++ ) m += metal[b].Band( hp );
+			float v = m * env * HatTrim;
+			// The stroke's own length is kept, so a pattern's overlap is what it was; the last few
+			// milliseconds fade, because a ring cut at −20 dB is a click.
+			int rem = dur - i;
+			if ( rem < fade ) v *= rem / (float)fade;
 			if ( h.LowThud > 0f )
 			{
 				lowPhase += 96f / _sr;
@@ -1006,12 +1114,31 @@ public sealed partial class MusicGen
 					* (float)Math.Exp( -i / (dur * 0.12) );
 			}
 			if ( start + i >= chokeAt ) chokeEnv *= chokeStep;
-			// Left to right, and the two new factors last: at their neutral 1f they are exact
-			// identities, so the groove path's arithmetic is unchanged to the bit.
 			v = v * amp * _c.HatBalance * _drumGain * _drumHighMul * chokeEnv * h.Level;
 			_bufL[start + i] += v * gL; _bufR[start + i] += v * gR;
 		}
 	}
+
+	/// <summary>
+	/// THE HAT IS METAL, NOT HISS. Two cymbals' worth of inharmonic modes, too dense to resolve,
+	/// spelled as six band-passed copies of the same noise at unrelated centres — their overlap is
+	/// the colour, and one high-passed white noise has none. The measured hats (hh_closed, hh_open
+	/// and hh_pedal on the mid mic of Virtuosity Drums, CC0) are flat per octave from 300 Hz to
+	/// 18 kHz, with a spectral centroid of 4–6.5 kHz closed and 3–4.7 kHz open. THIS ONE IS
+	/// BRIGHTER BY DECISION: equal constant-Q bands rise 3 dB an octave, and below a quarter of
+	/// the corner the one-pole tilt adds 6 more, which keeps the hat above the guitars and the
+	/// ride's 4.2 kHz bump for the same reason that bump sits where it does. The decay stays one
+	/// decay for the whole voice — uniform decay is what a hat is (see CymbalBands).
+	/// </summary>
+	static readonly float[] HatBandHz = { 1450f, 2550f, 3900f, 5800f, 8300f, 11900f };
+	const float HatBandQ = 1.6f;
+	const float HatTiltFrac = 0.25f;
+	/// <summary>The corner the band centres are quoted at; a lower corner moves them down by its
+	/// square root.</summary>
+	const float HatRefCut = 7000f;
+	/// <summary>The hats' level, set so one stroke carries the energy the kit's balance was
+	/// measured against.</summary>
+	const float HatTrim = 0.531f;
 
 	internal void RenderHat( int start, HatHit hit, float amp, Rng noise )
 		=> RenderHat( start, hit == HatHit.Splash ? 1f : 0f, amp, noise, HatTone.For( hit ) );

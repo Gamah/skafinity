@@ -160,10 +160,12 @@ static class Audition
 	{
 		Directory.CreateDirectory( dir );
 		void One( string name, CymbalBands c )
+			=> Hit( name, 4.5, g => g.RenderCymbal( 0, 1f, g.BuildCymbal( c, 0 ), 1f, 0f ) );
+		void Hit( string name, double seconds, Action<MusicGen> play )
 		{
-			var g = MusicGen.ForAudition( Cfg(), 4.5, 120 );
+			var g = MusicGen.ForAudition( Cfg(), seconds, 120 );
 			g.AuditionPan = 0f;
-			g.RenderCymbal( 0, 1f, g.BuildCymbal( c, 0 ), 1f, 0f );
+			play( g );
 			var (l, r) = g.AuditionBuffers();
 			float peak = 1e-9f;
 			for ( int i = 0; i < l.Length; i++ )
@@ -176,13 +178,32 @@ static class Audition
 			}
 			string path = Path.Combine( dir, name + ".wav" );
 			File.WriteAllBytes( path, MusicGen.WavFromSamples( pcm, 2, Rate ) );
-			Console.WriteLine( $"  {path}" );
+			// The raw energy, before the per-file peak: what a voice's level in the kit is made of.
+			double e = 0;
+			for ( int i = 0; i < l.Length; i++ ) e += 0.5 * ((double)l[i] * l[i] + (double)r[i] * r[i]);
+			Console.WriteLine( $"  {path}  peak {peak:0.000}  energy {10 * Math.Log10( e / Rate + 1e-12 ):0.0} dB" );
 		}
 		Console.WriteLine( "one hit per cymbal, dry and centred, peak-normalised per file:" );
 		One( "ride-bow", CymbalBands.Bow() );
 		One( "ride-bell", CymbalBands.Bell() );
 		One( "crash-bright", CymbalBands.CrashBright() );
 		One( "crash-dark", CymbalBands.CrashDark() );
+
+		// The drums and the hats the same way, against the same close/mid-mic references.
+		var kick = KickTone.Default.With( clickCut: 0.5f * (KitNuance.ClickCutMin + KitNuance.ClickCutMax) );
+		var toms = TomKit.Tuned( TomTune.Fourths, 48 );
+		Hit( "kick", 1.0, g => g.RenderKick( 0, new Rng( "hit" ), 1f, kick, 0f ) );
+		Hit( "snare", 1.0, g => g.RenderSnare( 0, new Rng( "hit" ), SnareHit.Hit ) );
+		Hit( "snare-ghost", 1.0, g => g.RenderSnare( 0, new Rng( "hit" ), SnareHit.Ghost ) );
+		Hit( "snare-rimshot", 1.0, g => g.RenderSnare( 0, new Rng( "hit" ), SnareHit.Rimshot ) );
+		Hit( "snare-crossstick", 1.0, g => g.RenderSnare( 0, new Rng( "hit" ), SnareHit.CrossStick ) );
+		Hit( "tom-rack", 1.5, g => g.RenderTom( 0, toms, 0, new Rng( "hit" ), 1f, TomTone.Default ) );
+		Hit( "tom-floor", 1.5, g => g.RenderTom( 0, toms, 2, new Rng( "hit" ), 1f, TomTone.Default ) );
+		Hit( "hat-closed", 1.0, g => g.RenderHat( 0, 0f, 1f, new Rng( "hit" ), HatTone.Default ) );
+		Hit( "hat-foot", 1.0, g => g.RenderHat( 0, HatHit.Foot, 1f, new Rng( "hit" ) ) );
+		Hit( "hat-open", 1.5, g => g.RenderHat( 0, 1f, 1f, new Rng( "hit" ), HatTone.Default.With(
+			openDur: 0.5f * (KitNuance.OpenHatDurMin + KitNuance.OpenHatDurMax),
+			openCut: KitNuance.OpenHatCut, openCurve: KitNuance.HatOpenCurve ) ) );
 	}
 
 	static string Stamp( int samples )
