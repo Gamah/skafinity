@@ -11,17 +11,28 @@ namespace Skafinity;
 
 public sealed partial class MusicGen
 {
-	// ── Skank guitar (the signature) + reggae organ bubble — offbeats, centered ──
+	// Both instruments are physical models (Synth/SkankGuitar.cs, Synth/SkankOrgan.cs) rather than
+	// Patches, and RenderEvent only knows Patches, so they are synthesised here, during the plan,
+	// straight into the buffer as the kit is. Each note is still queued through RenderPatch, silent
+	// (zero cutoff, so the filter passes nothing), because the queue is the song's record of what
+	// played: --score, --grid and Onsets() read it, and RenderPatch is what splits a note into its
+	// double-tracked takes. The model then plays each queued take.
+
+	/// <summary>Output level of the guitar rig and the organ cabinet, set so each voice measures
+	/// where the subtractive voices it replaced did under <c>--levels</c>.</summary>
+	const float SkankLevel = 0.212f, OrganLevel = 0.382f;
+	/// <summary>The organ's valve preamp: barely past linear.</summary>
+	const float OrganDrive = 1.1f;
+
 	// The chop lands where the figure says (CompFigure.SkaPunk), which is normally every offbeat but
 	// may be a two-bar figure that pushes into the next bar. The rocksteady 7th/9th voicings the
 	// song drew are what make the chop read as ska rather than as a bright rock stab.
 	void RenderSkankBar( List<Hit> hits, int chord, Rng rng, Rng exprRng )
 	{
-		// +24: skank/organ sit an octave above the bass register — at +12 the chop was too
-		// low/muddy to cut through. The organ stays a further octave down via the -12 below.
+		// The skank and the organ sit an octave above the bass register; the organ a further
+		// octave down via the -12 below.
 		int gBase = Register( 2 );
 		var tones = ChordMidis( gBase, chord, _barTick );
-		// Skank is dead straight (default); the organ bubble gets a gentle vibrato depth.
 		var organVc = Roll( Expr( "ORGAN" ), 0, NoPrev, exprRng );
 
 		foreach ( var h in hits )
@@ -30,36 +41,106 @@ public sealed partial class MusicGen
 			int chop = _time.SpanSamples( h.Tick,
 				Timing.TicksPerEighth * Math.Clamp( _c.SkankChop, 0.15f, 1f ) );
 
-			// bright, thin, short guitar chop
+			float vol = _c.SkankVol * _c.SkankBalance * _midMul * _compTrim;
+			int first = _events.Count;
 			foreach ( var m in tones )
-				RenderPatch( at, chop, Midi( m ), new Patch
-				{
-					Osc = 1, Voices = 3, Detune = _c.Detune,
-					Amp = _c.SkankVol * _c.SkankBalance * _midMul / tones.Length
-					* NoteGain( h.Vel ) * _compTrim,
-					Attack = 0.002f, Decay = 0.10,
-					Sustain = 0f, Sustained = false,
-					Cutoff = _c.SkankCutoff, CutEnv = 1500f, Reso = 0.8f,
-					Highpass = _c.SkankHighpass, Drive = _c.SkankDrive, Pan = 0f,
-				} );
+				RenderPatch( at, chop, Midi( m ), Silent( vol / tones.Length * NoteGain( h.Vel ) ) );
+			if ( vol > 0f ) PlayChop( first, tones.Length, h.Vel, vol );
 
-			// reggae organ "bubble": a softer, rounder offbeat under the guitar
 			if ( !_organBubble ) continue;
+			float ovol = _c.OrganVol * _c.OrganBalance * _midMul * _compTrim;
+			first = _events.Count;
 			foreach ( var m in tones )
 			{
-				var organ = new Patch
-				{
-					Osc = 0, Voices = 2, Detune = _c.Detune * 0.5f,
-					Amp = _c.OrganVol * _c.OrganBalance * _midMul / tones.Length
-						* NoteGain( h.Vel ) * _compTrim,
-					Attack = 0.004f, Decay = 0.16,
-					Sustain = 0.3f, Sustained = false,
-					Cutoff = _c.OrganCutoff, CutEnv = 0f, Reso = 1.0f, Drive = 1.1f, Pan = 0f,
-					Vibrato = _c.OrganVibrato,
-				};
+				var organ = Silent( ovol / tones.Length * NoteGain( h.Vel ) );
+				organ.Vibrato = _c.OrganVibrato;
 				ApplyVoicing( ref organ, organVc );
 				RenderPatch( at, (int)(chop * 1.1f), Midi( m - 12 ), organ );
 			}
+			if ( ovol > 0f ) PlayBubble( first, tones.Length, ovol );
 		}
 	}
+
+	/// <summary>A queued note that renders nothing: zero cutoff closes the low-pass completely and
+	/// a near-zero decay ends it within a few samples.</summary>
+	static Patch Silent( float amp ) => new Patch
+	{
+		Osc = 0, Voices = 1, Amp = amp, Attack = 0f, Decay = 1e-4, Sustained = false,
+		Cutoff = 0f, CutEnv = 0f, Drive = 0f,
+	};
+
+	/// <summary>The takes RenderPatch queued from <paramref name="first"/>, as [tone][take]:
+	/// it appends every take of one tone before the next tone.</summary>
+	int TakesQueued( int first, int tones ) => tones > 0 ? (_events.Count - first) / tones : 0;
+
+	// One chop per take: every tone of the take through one rig, the way one guitarist plays it.
+	void PlayChop( int first, int tones, float vel, float vol )
+	{
+		int takes = TakesQueued( first, tones );
+		var offs = new int[tones];
+		var freqs = new float[tones];
+		var holds = new int[tones];
+		var amps = new float[tones];
+		for ( int t = 0; t < takes; t++ )
+		{
+			int s0 = int.MaxValue;
+			for ( int k = 0; k < tones; k++ ) s0 = Math.Min( s0, _events[first + k * takes + t].Start );
+			if ( s0 >= _bufL.Length ) continue;
+			for ( int k = 0; k < tones; k++ )
+			{
+				var ev = _events[first + k * takes + t];
+				offs[k] = ev.Start - s0;
+				freqs[k] = ev.Freq;
+				holds[k] = ev.Dur;
+				amps[k] = ev.P.Amp * tones / vol;
+			}
+			var (buf, used) = SkankGuitar.Chop( offs, freqs, holds, amps, vel, _sr, Seed( s0, tones, t ) );
+			SkankGuitar.Rig( buf, used, _sr, _c.SkankCutoff, _c.SkankDrive, _c.SkankHighpass );
+			Stamp( buf, used, s0, _events[first + t].P.Pan, vol * SkankLevel );
+		}
+	}
+
+	// One bubble per take: every key of the take through one rotary cabinet.
+	void PlayBubble( int first, int tones, float vol )
+	{
+		int takes = TakesQueued( first, tones );
+		if ( takes == 0 ) return;
+		int rel = (int)(0.01f * _sr) + 1;
+		for ( int t = 0; t < takes; t++ )
+		{
+			int s0 = int.MaxValue, end = 0;
+			for ( int k = 0; k < tones; k++ )
+			{
+				var ev = _events[first + k * takes + t];
+				s0 = Math.Min( s0, ev.Start );
+				end = Math.Max( end, ev.Start + ev.Dur );
+			}
+			if ( s0 >= _bufL.Length ) continue;
+			var buf = new float[end - s0 + rel];
+			for ( int k = 0; k < tones; k++ )
+			{
+				var ev = _events[first + k * takes + t];
+				// Two takes are two microphones on one rotary speaker, a quarter turn apart.
+				SkankOrgan.Key( buf, ev.Start - s0, ev.Start, ev.Dur, _sr, ev.Freq, ev.P.Amp * tones / vol,
+					ev.P.Vibrato, ev.P.VibDepth, t * 0.25f, Seed( ev.Start, k, t ) );
+			}
+			SkankOrgan.Cabinet( buf, buf.Length, _sr, _c.OrganCutoff, OrganDrive );
+			Stamp( buf, buf.Length, s0, _events[first + t].P.Pan, vol * OrganLevel );
+		}
+	}
+
+	void Stamp( float[] buf, int n, int at, float pan, float gain )
+	{
+		StereoGains( pan, out float gL, out float gR );
+		int end = Math.Min( _bufL.Length, at + n );
+		for ( int i = Math.Max( 0, at ); i < end; i++ )
+		{
+			float v = buf[i - at] * gain;
+			_bufL[i] += v * gL;
+			_bufR[i] += v * gR;
+		}
+	}
+
+	static uint Seed( int start, int k, int take ) =>
+		unchecked( (uint)start * 2654435761u ^ (uint)(k * 40503 + take * 977 + 1) * 2246822519u );
 }
