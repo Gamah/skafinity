@@ -128,7 +128,8 @@ public sealed partial class MusicGen
 	/// resonance high enough to keep the pick's edge. The driven genres are humbuckers into a
 	/// closed 4x12: the box thump, a break-up dip under a presence peak, nothing above ~6 kHz.
 	/// Metal cuts its lows before the clipper so the palm-muted chug stays tight rather than
-	/// farting out, and scoops the mids after it.
+	/// farting out, and scoops the mids after it. Punk keeps the mids metal scoops and less of
+	/// the gain and presence: a wall of downstrokes, not a saw.
 	/// </summary>
 	internal static GuitarRig RhythmGtrRig( int genre ) => genre switch
 	{
@@ -150,7 +151,16 @@ public sealed partial class MusicGen
 			CabLowHz = 80f, ThumpDb = 5f, DipHz = 1300f, DipDb = -4f,
 			PresenceHz = 3000f, PresenceDb = 2f, CabHighHz = 5200f, Level = 1f,
 		},
-		_ => new GuitarRig   // rock, punk, ska-punk's chorus: humbucker crunch into a 4x12
+		4 => new GuitarRig   // punk: the same crunch with less gain, mids forward and less fizz
+		{
+			PickPos = 0.14f, PickHz = 1500f, RingT60 = 6f, RingDampHz = 14000f,
+			MuteT60 = 4f, MuteDampHz = 1500f, MutePickHz = 500f,
+			PickupPos = 0.12f, PickupHz = 2400f, PickupQ = 1.1f,
+			Gain = 0.4f, TightHz = 250f, TightDb = -4f, Bias = 0.25f, MidHz = 1000f, MidDb = 3f,
+			CabLowHz = 80f, ThumpDb = 4f, DipHz = 1300f, DipDb = -1f,
+			PresenceHz = 2800f, PresenceDb = 1f, CabHighHz = 4800f, Level = 0.94f,
+		},
+		_ => new GuitarRig   // rock and ska-punk's chorus: humbucker crunch into a 4x12
 		{
 			PickPos = 0.14f, PickHz = 1500f, RingT60 = 6f, RingDampHz = 14000f,
 			MuteT60 = 4f, MuteDampHz = 1500f, MutePickHz = 500f,

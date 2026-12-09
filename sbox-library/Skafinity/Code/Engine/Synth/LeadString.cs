@@ -26,7 +26,8 @@ struct LeadRig
 static class LeadString
 {
 	/// <summary>Indexed by genre; ska's lead is a horn, pop's a synth. Rock and punk drive a
-	/// crunch amp, metal a high-gain one with the mids scooped, country an amp at the edge of breakup and a
+	/// crunch amp, metal a high-gain one with the mids pushed (a scooped solo vanishes under a
+	/// scooped rhythm, which owns the band either side of the dip), country an amp at the edge of breakup and a
 	/// brighter pick and pickup than the others. Every cabinet closes near 4–5 kHz: a lead sits in
 	/// the mids, and the top of a bare string reads as twang in a mix.</summary>
 	public static readonly LeadRig[] Rigs =
@@ -39,8 +40,8 @@ static class LeadString
 			GainBase = 3f, GainPerDrive = 0.4f, Bias = 0.1f, TightHz = 100f, MidHz = 2800f, MidDb = 3f,
 			CabHz = 5000f, Level = 0.647f },
 		/* metal   */ new LeadRig { T60 = 6f, DampHz = 1800f, PickBright = 0.45f, Pickup = 0.22f,
-			GainBase = 20f, GainPerDrive = 6f, Bias = 0.2f, TightHz = 200f, MidHz = 700f, MidDb = -5f,
-			CabHz = 4200f, Level = 0.884f },
+			GainBase = 20f, GainPerDrive = 6f, Bias = 0.2f, TightHz = 200f, MidHz = 800f, MidDb = 4f,
+			CabHz = 4200f, Level = 0.521f },
 		/* punk    */ new LeadRig { T60 = 5f, DampHz = 1800f, PickBright = 0.45f, Pickup = 0.22f,
 			GainBase = 4f, GainPerDrive = 2f, Bias = 0.3f, TightHz = 150f, MidHz = 1200f, MidDb = 3f,
 			CabHz = 4200f, Level = 0.590f },
