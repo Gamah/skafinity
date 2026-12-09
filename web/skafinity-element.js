@@ -198,6 +198,25 @@ h2 select, h2 button { text-transform: none; letter-spacing: 0; font-size: 11px;
 // It is best-effort and it is allowed to be wrong — every value it produces is overridable by a
 // `--ska-*` custom property or the `accent`/`theme` attributes, which is the escape hatch a host
 // reaches for when the guess misses. See docs/embedding.md.
+/** Put `text` on the clipboard; true if it got there. The async Clipboard API exists only in a
+ *  secure context (https or localhost), so a page served over plain http falls back to selecting
+ *  a hidden textarea and execCommand('copy'), which browsers still honour inside a click. */
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+  } catch (_) { /* denied: try the fallback */ }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+  document.body.append(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+  ta.remove();
+  return ok;
+}
+
 function probeHost(el) {
   const parent = el.parentElement || el.getRootNode().body || document.body;
   const holder = document.createElement('div');
@@ -573,11 +592,9 @@ export class SkafinityPlayerElement extends HTMLElement {
     const b = document.createElement('button');
     b.setAttribute('part', `button ${part}`);
     b.onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(text());
-        b.textContent = 'copied!';
-        setTimeout(() => this.syncShare(), 1200);
-      } catch (_) { /* clipboard denied in this context — the text is in the box either way */ }
+      const ok = await copyText(text());
+      b.textContent = ok ? 'copied!' : 'copy failed';
+      setTimeout(() => this.syncShare(), 1200);
     };
     return b;
   }
