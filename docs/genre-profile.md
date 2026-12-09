@@ -14,7 +14,7 @@ Every genre's profile comment block names its era; a genre added or retuned with
 finished.
 
 **Genre 0 is `Ska-Punk`, and "Ska" is deliberately not taken.** Genre 0 is the third wave —
-straight, fast, clean-skank verses into distorted choruses — and calling it the umbrella would block
+straight, fast, a skank that climbs into the chorus — and calling it the umbrella would block
 two-tone or a first-wave/rocksteady genre from being added under an honest name. The seed's genre
 is an INDEX, so the display name is display-only and renaming one breaks no seed; the C# identifiers
 match it (`VibeCodec.SkaPunk()`, `Harmony.SkaPunk*`, `CompFigure.SkaPunk`/`SkaPunkLoud`,
@@ -51,11 +51,9 @@ one without the other describes two different musics at once.
 
 **A genre may change technique when a section gets loud** (`LoudComp` + `LoudCompFigures`, gated on
 `LoudFrom` against the section's energy). This is a genre's DYNAMIC, not a second genre: same voice,
-same chord, different instrument gesture. Third-wave ska needs it — a clean offbeat skank through
-the verses dropping into distorted power chords for the chorus is the most recognisable thing about
-the style, and a chorus is not a louder skank but a different part. Ska routes to `Downstroke` and
-picks up `RhythmGtrTone`'s genre-0 entry, whose drive sits past `DirtyChord`, so `DrivenVoicing`
-drops the third and the chorus lands as power chords while the skank keeps the song's 7ths and 9ths.
+same chord, a different gesture or figure. Ska stays on `Skank` and switches to
+`CompFigure.SkaPunkLoud`, which doubles some offbeat chops on the sixteenth. A driven guitar is not
+the answer there: ska's 7th and 9th voicings cluster into a grind through distortion.
 **The threshold is on energy, not on section type** — a genre wanting a loud bridge gives the bridge
 energy rather than naming it here — and the loud figure is drawn ONCE PER SONG, because the loud
 sections are the choruses and every chorus must agree. The hemiola still outranks it: that is a

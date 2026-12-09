@@ -273,12 +273,9 @@ public static class VibeCodec
 
 	static readonly GenreDef[] GenreDefs =
 	{
-		// Ska-Punk. The chorus guitar is the RHYTHM GTR voice: third-wave ska drops the skank for
-		// driven power chords once the section is loud (GenreProfile.LoudComp).
 		new() { Name = "Ska-Punk", Rows = new[]
 		{
 			R( Bass ), R( Skank ), R( Organ ), R( Melody, "LEAD" ), R( Horns ), R( Drums ),
-			R( RhythmGtr, "CHORUS GTR" ),
 		} },
 		new() { Name = "Rock", Rows = new[]
 		{

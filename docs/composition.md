@@ -72,8 +72,8 @@ a line:
   ornament, it is the instrument.
 
 The ska skank is one comp style among six, not the model for the others — the chordal voice is the
-bed under the tune in every genre. Ska is the one genre that plays two (`GenreProfile.LoudComp`):
-the skank through its verses, punk's downstroke through its choruses.
+bed under the tune in every genre. Ska is the one genre whose comp changes figure with energy
+(`GenreProfile.LoudComp`): its chorus skank doubles some chops on the sixteenth.
 
 **A tune is a period, built from call/answer pairs.** `Melody.Draw` writes four phrases: an
 **antecedent** (call, answer) that leaves the line open, and a **consequent** (call, answer) that
@@ -212,8 +212,8 @@ arranger cannot simply write onsets wherever the accent grid is loud. A genre's 
 plays; its arrangement is which of those places it uses this time.
 
 **The chorus is arranged once and cached as the song's part**; every later chorus replays that
-line. It does not quote the table. **The loud figure is arranged too** (`LoudCompRole`), since genre
-0's chorus is punk downstrokes rather than a skank.
+line. It does not quote the table. **The loud figure is arranged too**, against `LoudCompRole` where
+a genre sets one and `CompRole` otherwise.
 
 **The voices are not clients of the skeleton.** The arranger replaces the section's figures with
 arranged versions of themselves and every voice goes on slicing the figure it was handed. Putting

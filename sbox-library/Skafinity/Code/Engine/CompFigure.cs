@@ -58,20 +58,16 @@ static class CompFigure
 		   R,R,R,R, Stab,R,R,R, R,R,R,R, Stab,R,R,R,
 		   R,R,R,R, Stab,R,R,R, R,R,R,R, Stab,Stab,R,R );
 
-	// ── Ska-punk (loud): what the same voice plays once the section is loud — see GenreProfile.LoudComp.
-	// The skank stops. These are the guitar part of a third-wave chorus: on the beat, ringing, and
-	// through a driven amp (so RhythmGtrTone's drive takes the third out and they land as power
-	// chords). The offbeat does not vanish from the song — the horns and the kit still carry it,
-	// which is what keeps a loud ska chorus from simply being a punk chorus.
+	// ── Ska-punk (loud): the chorus skank — see GenreProfile.LoudComp. Still only offbeats, but some
+	// chops double on the following sixteenth ("chk-a"), so the chorus lifts without leaving the
+	// offbeat. The doubles stay on two or four chops a bar: the band is counted double already.
 	public static readonly Pattern[] SkaPunkLoud =
 	{
-		E( Ring, R, Stab, R, Ring, R, Stab, R ),
-		// Two bars, the second pushing back into the first: the chorus figure that answers itself.
-		E( Ring, R, R, Stab, Ring, R, Stab, R,
-		   Ring, R, R, Stab, Ring, Stab, Stab, R ),
-		// The one that keeps the offbeat inside the loud part — downbeat power chord, offbeat
-		// answer. This is the figure that still sounds like ska with the gain on.
-		E( Ring, Stab, R, Stab, Ring, Stab, R, Stab ),
+		S( R,R,Stab,R, R,R,Stab,Stab, R,R,Stab,R, R,R,Stab,Stab ),
+		S( R,R,Stab,Stab, R,R,Stab,R, R,R,Stab,Stab, R,R,Stab,R ),
+		// Two bars: the doubles in the first, the second plain until it pushes into the next phrase.
+		S( R,R,Stab,R, R,R,Stab,Stab, R,R,Stab,R, R,R,Stab,Stab,
+		   R,R,Stab,R, R,R,Stab,R, R,R,Stab,R, R,R,Stab,Stab ),
 	};
 
 	// ── Rock: a real two-bar riff motif. NOT an every-eighth chug — the hits are placed, they

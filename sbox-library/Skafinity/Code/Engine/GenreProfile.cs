@@ -277,10 +277,8 @@ sealed class GenreProfile
 	/// figures it plays there. Null (the default) means the genre comps one way all song.
 	///
 	/// This is a genre's DYNAMIC, not a second genre: the same voice, the same chord, a different
-	/// instrument technique because the section asked for one. Third-wave ska is the case that
-	/// needs it — a clean offbeat skank through the verse dropping into distorted power chords for
-	/// the chorus is the single most recognisable thing about the style, and no amount of tuning
-	/// the skank reaches it, because the chorus is not a louder skank but a different part.
+	/// instrument technique or figure because the section asked for one. Ska uses it to keep the
+	/// skank through the chorus but double some of its chops.
 	///
 	/// The threshold is on the section's ENERGY rather than on its type, so it stays the same kind
 	/// of value as everything else voices read — a genre that wanted its bridge loud would get it
@@ -363,9 +361,7 @@ sealed class GenreProfile
 	/// <summary>The role the main chordal voice takes where the section is LOUD enough that the
 	/// genre changes technique (see <see cref="LoudComp"/>). Null falls back to
 	/// <see cref="CompRole"/>; a genre whose loud technique lives on different cells than its quiet
-	/// one has to say so, or its choruses get arranged against the wrong class — third-wave ska's
-	/// chorus is punk downstrokes on the beat, not a skank, and the chorus is the most recognisable
-	/// thing in the genre.</summary>
+	/// one has to say so, or its choruses get arranged against the wrong class.</summary>
 	public ArrangeRole? LoudCompRole { get; init; }
 
 	/// <summary>The second chordal voice's role, where the genre has one. It is arranged last and
@@ -551,8 +547,6 @@ sealed class GenreProfile
 				// bass->kick agreement is the lowest on the roster and is meant to be.
 				BassRole = new( CellClass.Eighths, kick: 0.35f, complement: 0.25f, seam: 0.35f ),
 				CompRole = new( CellClass.Offbeats, kick: 0.05f, complement: 0.45f, seam: 0.30f ),
-				// The chorus is punk's downstroke over ska's harmony, and it is on the BEAT.
-				LoudCompRole = new( CellClass.Downbeats, kick: 0.40f, complement: 0.20f, seam: 0.40f ),
 				MutateRate = 0.55f,
 				// The kit. Ska's kick is an eighth-note instrument and its snare carries one ghost;
 				// the hand that matters here is the offbeat one, and that is the cymbal, which is
@@ -563,11 +557,9 @@ sealed class GenreProfile
 				KitMutateRate = 0.38f, KitLeadsChance = 0.70f,
 				CompFigures = CompFigure.SkaPunk, Comp = CompStyle.Skank,
 			CompOrnament = CompFigure.SkaPunkFlick,
-			// The dynamic that IS third-wave ska: the skank stops for the chorus and the same voice
-			// plays power chords through a driven amp. LoudComp reuses punk's downstroke because the
-			// technique genuinely is punk's — what keeps the genre distinct is that it only does this
-			// half the time, over ska's harmony, with the horns still on top.
-			LoudCompFigures = CompFigure.SkaPunkLoud, LoudComp = CompStyle.Downstroke,
+			// The chorus keeps the skank and doubles some of its chops. A driven guitar over ska's
+			// 7th and 9th voicings clusters into a grind, so the chorus is not a guitar change.
+			LoudCompFigures = CompFigure.SkaPunkLoud, LoudComp = CompStyle.Skank,
 			Grooves = DrumGroove.SkaPunk, GrooveWeights = new[] { 3, 2 },
 			// A shade under rock: the horns answer the fill, so it does not have to fill the space
 			// on its own. Ramp-led, with the flick off the last chop that its comp figures carry.

@@ -973,8 +973,8 @@ static class Program
 			country.DrawSwing( new Rng( "cy:7" ), false ) == country.DrawSwing( new Rng( "cy:7" ), false ) );
 
 		// ── the loud comp (a genre's dynamic) ──
-		// Where a genre changes technique for its loud sections, the pieces must all be present:
-		// a figure table to play and a style to play it in. A half-wired one would silently comp
+		// Where a genre changes technique or figure for its loud sections, the pieces must all be
+		// present: a figure table to play and a style to play it in. A half-wired one would silently comp
 		// the loud sections with the quiet style and nothing would fail.
 		int loudGenres = 0;
 		for ( int g = 0; g < VibeCodec.GenreCount; g++ )
@@ -983,7 +983,8 @@ static class Program
 			if ( p.LoudCompFigures == null ) continue;
 			loudGenres++;
 			Check( $"genre {g} loud comp has figures", p.LoudCompFigures.Length > 0 );
-			Check( $"genre {g} loud comp differs from its quiet comp", p.LoudComp != p.Comp );
+			Check( $"genre {g} loud comp differs from its quiet comp",
+				p.LoudComp != p.Comp || p.LoudCompFigures != p.CompFigures );
 			// Reachable: the threshold must sit at or below the loudest energy any of its own
 			// sections actually reach, or the loud comp is dead code.
 			float peak = 0f;
