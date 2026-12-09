@@ -164,10 +164,11 @@ static class DrumModes
 	public static readonly float[] TomTau = { 1f, 0.62f, 0.5f, 0.45f, 0.42f, 0.38f, 0.32f };
 
 	/// <summary>The kick (kick_snoff on the kick mic): the head modes at 1.75 and 2.66 of the
-	/// fundamental, 15 and 20 dB down. Everything above them is the beater, not the drum.</summary>
+	/// fundamental, 15 and 20 dB down and dying fast. Everything above them is the beater, not the
+	/// drum; louder or longer, inharmonic modes make the kick ring hollow instead of thud.</summary>
 	public static readonly float[] KickRatio = { 1f, 1.75f, 2.66f };
-	public static readonly float[] KickGain = { 1f, 0.50f, 0.35f };
-	public static readonly float[] KickTau = { 1f, 0.40f, 0.30f };
+	public static readonly float[] KickGain = { 1f, 0.178f, 0.1f };
+	public static readonly float[] KickTau = { 1f, 0.25f, 0.18f };
 
 	/// <summary>Scale a table's ring times to seconds against a fundamental time constant.</summary>
 	public static float[] Taus( float[] rel, float tau0 )

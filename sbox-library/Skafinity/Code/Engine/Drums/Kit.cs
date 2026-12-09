@@ -859,7 +859,7 @@ public sealed partial class MusicGen
 				k.With( clickLevel: 0f, beater: 0f, jitter: 0f ), pan );
 	}
 
-	const float KickKnockHz = 650f, KickKnock = 0.3f;
+	const float KickKnockHz = 650f, KickKnock = 0.22f;
 	const double KickKnockTau = 0.025;
 	/// <summary>The kick's level. Above an energy match with the kit's balance: the modal kick rings
 	/// longer, so at equal energy each stroke lands softer.</summary>
