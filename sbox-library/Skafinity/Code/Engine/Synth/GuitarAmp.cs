@@ -125,7 +125,7 @@ static class GuitarSynth
 	/// (false is palm-muted), <c>Breath</c> is how hard it is picked (0..1), <c>Drive</c> the amp's
 	/// gain, <c>Cutoff</c> the TONE knob, and <c>PhaseSeed</c> decorrelates a double-tracked take.
 	/// </summary>
-	public static void Render( float[] l, float[] r, in NoteEvent ev, in GuitarRig rig, int sr,
+	public static void Render( Bus o, in NoteEvent ev, in GuitarRig rig, int sr,
 		int clipFrom, int clipTo )
 	{
 		var p = ev.P;
@@ -146,7 +146,7 @@ static class GuitarSynth
 		float level = p.Amp * rig.Level;
 
 		int dur = ev.Dur, start = ev.Start;
-		int end = Math.Min( Math.Min( l.Length, start + dur ), clipTo );
+		int end = Math.Min( Math.Min( o.Length, start + dur ), clipTo );
 		int choke = Math.Max( 1, Math.Min( dur / 2, (int)(ChokeSeconds * sr) ) );
 		int chokeAt = dur - choke;
 		float follow = 0f;
@@ -161,8 +161,7 @@ static class GuitarSynth
 			if ( idx >= clipFrom )
 			{
 				float v = y * level;
-				l[idx] += v * gL;
-				r[idx] += v * gR;
+				o.Add( idx, v * gL, v * gR );
 			}
 		}
 	}

@@ -290,7 +290,7 @@ public partial class Engine
 // a vibe edit made on one side is fully preserved across the boundary.
 static class Cfg
 {
-	public const int Size = 86;   // two fewer: TempoScale and FastChance are the genre's now
+	public const int Size = 94;
 
 	public static double[] To( MusicGen.Config c ) => new double[]
 	{
@@ -321,6 +321,8 @@ static class Cfg
 		c.WidthDelayMs, c.WidthJitterMs, c.WidthAmpVar, c.WidthCutoffVar,
 		// how far each genre's own mix profile is taken (see GenreProfile.Mix)
 		c.GenreMix,
+		// each voice's reverb send (the ROOM knobs)
+		c.DrumRoom, c.SkankRoom, c.OrganRoom, c.MelodyRoom, c.HornRoom, c.KeysRoom, c.RhythmGtrRoom, c.LeadGtrRoom,
 	};
 
 	public static MusicGen.Config From( double[] a )
@@ -351,6 +353,8 @@ static class Cfg
 		c.DoubleTrack = (float)a[i++]; c.WidthBacking = (float)a[i++]; c.WidthLead = (float)a[i++]; c.WidthDetune = (float)a[i++];
 		c.WidthDelayMs = (float)a[i++]; c.WidthJitterMs = (float)a[i++]; c.WidthAmpVar = (float)a[i++]; c.WidthCutoffVar = (float)a[i++];
 		c.GenreMix = (float)a[i++];
+		c.DrumRoom = (float)a[i++]; c.SkankRoom = (float)a[i++]; c.OrganRoom = (float)a[i++]; c.MelodyRoom = (float)a[i++];
+		c.HornRoom = (float)a[i++]; c.KeysRoom = (float)a[i++]; c.RhythmGtrRoom = (float)a[i++]; c.LeadGtrRoom = (float)a[i++];
 		return c;
 	}
 }

@@ -160,7 +160,7 @@ public sealed partial class MusicGen
 				BendUpSemis = p.BendUpSemis, BendUpStart = p.BendUpStart,
 				BendUpTime = p.BendUpTime, BendUpHold = p.BendUpHold,
 			};
-			HornSynth.Render( n, _bufL, _bufR, 0, _bufL.Length, _sr );
+			HornSynth.Render( n, Out( HornSend ), 0, _bufL.Length, _sr );
 		}
 	}
 }

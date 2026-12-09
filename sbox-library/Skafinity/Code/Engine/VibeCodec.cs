@@ -119,7 +119,7 @@ public static class VibeCodec
 			F( "TONE", 0f, 1f, false, c => c.DrumTone, ( c, v ) => c.DrumTone = v, "DRUMS", 1 ),
 			F( "BUSY", 0f, 1f, false, c => c.DrumBusy, ( c, v ) => c.DrumBusy = v, "DRUMS", 2 ),
 			F( "DRIVE", 0f, 1f, false, c => c.DrumDrive, ( c, v ) => c.DrumDrive = v, "DRUMS", 3 ),
-			null ),
+			F( "ROOM", 0f, 1f, false, c => c.DrumRoom, ( c, v ) => c.DrumRoom = v, "DRUMS", 4 ) ),
 		V( "BASS", c => c.BassVol, ( c, v ) => c.BassVol = v,
 			F( "TONE", 80f, 1200f, false, c => c.BassCutoff, ( c, v ) => c.BassCutoff = v, "BASS", 1 ),
 			F( "DRIVE", 1f, 4f, false, c => c.BassDrive, ( c, v ) => c.BassDrive = v, "BASS", 2 ),
@@ -129,37 +129,37 @@ public static class VibeCodec
 			F( "TONE", 500f, 8000f, false, c => c.SkankCutoff, ( c, v ) => c.SkankCutoff = v, "SKANK", 1 ),
 			F( "BITE", 0f, 2000f, false, c => c.SkankHighpass, ( c, v ) => c.SkankHighpass = v, "SKANK", 2 ),
 			F( "CHOP", 0.15f, 1f, false, c => c.SkankChop, ( c, v ) => c.SkankChop = v, "SKANK", 3 ),
-			null ),
+			F( "ROOM", 0f, 1f, false, c => c.SkankRoom, ( c, v ) => c.SkankRoom = v, "SKANK", 4 ) ),
 		V( "ORGAN", c => c.OrganVol, ( c, v ) => c.OrganVol = v,
 			F( "TONE", 500f, 8000f, false, c => c.OrganCutoff, ( c, v ) => c.OrganCutoff = v, "ORGAN", 1 ),
 			F( "BUBBLE", 0f, 1f, false, c => c.OrganBubbleChance, ( c, v ) => c.OrganBubbleChance = v, "ORGAN", 2 ),
 			F( "VIBRATO", 0f, 12f, false, c => c.OrganVibrato, ( c, v ) => c.OrganVibrato = v, "ORGAN", 3 ),
-			null ),
+			F( "ROOM", 0f, 1f, false, c => c.OrganRoom, ( c, v ) => c.OrganRoom = v, "ORGAN", 4 ) ),
 		V( "MELODY", c => c.MelodyVol, ( c, v ) => c.MelodyVol = v,
 			F( "TONE", 500f, 8000f, false, c => c.LeadCutoff, ( c, v ) => c.LeadCutoff = v, "MELODY", 1 ),
 			F( "JUMPINESS", 0f, 1f, false, c => c.MelodyLeapChance, ( c, v ) => c.MelodyLeapChance = v, "MELODY", 2 ),
 			F( "TRIPLETS", 0f, 0.1f, false, c => c.TripletChance, ( c, v ) => c.TripletChance = v, "MELODY", 3 ),
-			null ),
+			F( "ROOM", 0f, 1f, false, c => c.MelodyRoom, ( c, v ) => c.MelodyRoom = v, "MELODY", 4 ) ),
 		V( "HORNS", c => c.HornVol, ( c, v ) => c.HornVol = v,
 			F( "TONE", 500f, 8000f, false, c => c.HornCutoff, ( c, v ) => c.HornCutoff = v, "HORNS", 1 ),
 			F( "SECTION", 0f, 1f, false, c => c.HornSectionChance, ( c, v ) => c.HornSectionChance = v, "HORNS", 2 ),
 			F( "DENSITY", 0f, 1f, false, c => c.HornDensity, ( c, v ) => c.HornDensity = v, "HORNS", 3 ),
-			null ),
+			F( "ROOM", 0f, 1f, false, c => c.HornRoom, ( c, v ) => c.HornRoom = v, "HORNS", 4 ) ),
 		V( "KEYS", c => c.KeysVol, ( c, v ) => c.KeysVol = v,
 			F( "TONE", 500f, 8000f, false, c => c.KeysCutoff, ( c, v ) => c.KeysCutoff = v, "KEYS", 1 ),
 			F( "DISTORTION", 1f, 5f, false, c => c.KeysDrive, ( c, v ) => c.KeysDrive = v, "KEYS", 2 ),
 			F( "CHUG", 0f, 1f, false, c => c.KeysChug, ( c, v ) => c.KeysChug = v, "KEYS", 3 ),
-			null ),
+			F( "ROOM", 0f, 1f, false, c => c.KeysRoom, ( c, v ) => c.KeysRoom = v, "KEYS", 4 ) ),
 		V( "RHYTHM GTR", c => c.RhythmGtrVol, ( c, v ) => c.RhythmGtrVol = v,
 			F( "TONE", 500f, 8000f, false, c => c.RhythmGtrCutoff, ( c, v ) => c.RhythmGtrCutoff = v, "RHYTHM GTR", 1 ),
 			F( "DISTORTION", 1f, 6f, false, c => c.RhythmGtrDrive, ( c, v ) => c.RhythmGtrDrive = v, "RHYTHM GTR", 2 ),
 			F( "CHUG", 0f, 1f, false, c => c.RhythmGtrChug, ( c, v ) => c.RhythmGtrChug = v, "RHYTHM GTR", 3 ),
-			null ),
+			F( "ROOM", 0f, 1f, false, c => c.RhythmGtrRoom, ( c, v ) => c.RhythmGtrRoom = v, "RHYTHM GTR", 4 ) ),
 		V( "LEAD GTR", c => c.LeadGtrVol, ( c, v ) => c.LeadGtrVol = v,
 			F( "TONE", 500f, 8000f, false, c => c.LeadGtrCutoff, ( c, v ) => c.LeadGtrCutoff = v, "LEAD GTR", 1 ),
 			F( "DISTORTION", 1f, 6f, false, c => c.LeadGtrDrive, ( c, v ) => c.LeadGtrDrive = v, "LEAD GTR", 2 ),
 			F( "BENDINESS", 0f, 1f, false, c => c.LeadGtrBend, ( c, v ) => c.LeadGtrBend = v, "LEAD GTR", 3 ),
-			null ),
+			F( "ROOM", 0f, 1f, false, c => c.LeadGtrRoom, ( c, v ) => c.LeadGtrRoom = v, "LEAD GTR", 4 ) ),
 	};
 
 	public static int VoiceCount => Voices.Length;
@@ -190,8 +190,8 @@ public static class VibeCodec
 	public static readonly Field[] AdvancedFields =
 	{
 		F( "KitPresence", 0f, 4f, false, c => c.KitPresence, ( c, v ) => c.KitPresence = v, null, 0 ),
-		// The stereo image, and the house's scale over each song's drawn reverb. Both were vibe
-		// sliders; both are environment rather than music. 1 = as designed.
+		// The stereo image, and the house's scale over every voice's reverb send (each voice's own
+		// amount is its ROOM knob). 1 = as designed.
 		F( "PanAmount", 0f, 1f, false, c => c.PanAmount, ( c, v ) => c.PanAmount = v, null, 0 ),
 		F( "MasterReverb", 0f, 2f, false, c => c.MasterReverb, ( c, v ) => c.MasterReverb = v, null, 0 ),
 		// How far each genre's own mix profile (GenreProfile.Mix) is taken. 1 = as designed,
@@ -303,8 +303,8 @@ public static class VibeCodec
 		new() { Name = "Pop", Rows = new[]
 		{
 			R( Drums ), R( Bass ),
-			R( Keys, "SYNTH", (1, null), (3, "PLUCK") ),
-			R( LeadGtr, "LEAD", (1, null), (3, "GLIDE") ),
+			R( Keys, "SYNTH", (1, null), (3, "PLUCK"), (4, null) ),
+			R( LeadGtr, "LEAD", (1, null), (3, "GLIDE"), (4, null) ),
 		} },
 	};
 

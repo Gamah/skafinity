@@ -104,13 +104,13 @@ static class HornSynth
 	const float Release = 0.030f;    // sec, the tongue stopping the note
 	const float ShortAttack = 0.4f;  // the longest share of a short note its attack may take
 
-	/// <summary>Add one note into <paramref name="L"/>/<paramref name="R"/>, writing only
+	/// <summary>Add one note into <paramref name="o"/>, writing only
 	/// samples in <c>[clipFrom, clipTo)</c>.</summary>
-	public static void Render( in HornNote n, float[] L, float[] R, int clipFrom, int clipTo, int sr )
+	public static void Render( in HornNote n, Bus o, int clipFrom, int clipTo, int sr )
 	{
 		if ( n.Amp <= 0f || n.Dur <= 0 || n.Freq <= 0f ) return;
 		var t = Tones[(int)n.Kind];
-		int end = Math.Min( Math.Min( L.Length, n.Start + n.Dur ), clipTo );
+		int end = Math.Min( Math.Min( o.Length, n.Start + n.Dur ), clipTo );
 		if ( end <= Math.Max( n.Start, clipFrom ) ) return;
 		Osc.StereoGains( n.Pan, out float gL, out float gR );
 
@@ -209,8 +209,7 @@ static class HornSynth
 				}
 				float chiff = i < atk ? t.Chiff * (1f - i / (float)atk) : 0f;
 				float val = (acc * e + nBand * (chiff + t.Breath * e)) * scale;
-				L[idx] += val * gL;
-				R[idx] += val * gR;
+				o.Add( idx, val * gL, val * gR );
 			}
 		}
 	}

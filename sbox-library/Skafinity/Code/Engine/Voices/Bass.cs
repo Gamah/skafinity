@@ -173,7 +173,7 @@ public sealed partial class MusicGen
 		if ( pt.Glide > 0f && legato && _popBassPrev != midi ) from = Midi( _popBassPrev );
 		else if ( vc.BendSemis != 0f ) { from = Midi( midi ) * MathF.Pow( 2f, vc.BendSemis / 12f ); pt.Glide = vc.BendTime / 3f; }
 		pt.Drive = 1f + (pt.Drive - 1f) * MathF.Sqrt( Math.Max( 0f, _c.BassDrive ) / DriveKnobRef );
-		PopSynth.Render( _bufL, _bufR, _sr, at, dur, Midi( midi ), amp, Math.Clamp( gain, 0f, 1f ),
+		PopSynth.Render( Out( 0f ), _sr, at, dur, Midi( midi ), amp, Math.Clamp( gain, 0f, 1f ),
 			MathF.Sqrt( Math.Max( 0.05f, _c.BassCutoff ) / ToneKnobRef ), 0f, from, pt, Seed( at, midi, 1 ) );
 		_popBassPrev = midi; _popBassEnd = at + dur;
 	}

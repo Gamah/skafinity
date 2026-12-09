@@ -3,7 +3,8 @@ using System.Collections.Generic;
 
 namespace Skafinity;
 
-// Master bus: the reverb, then soft-clip and normalize.
+// Master bus: the room returns into the mix, then soft-clip and normalize. Each voice's send
+// level is here too.
 //
 // Part of the MusicGen engine — see MusicGen.cs.
 
@@ -18,6 +19,8 @@ public sealed partial class MusicGen
 	float Master()
 	{
 		int total = _bufL.Length;
+		// The room returns into the mix before the master, as a reverb return does on a desk.
+		Reverb.Process( _send, _bufL, _bufR, _room, RoomReturn, _sr );
 		float rawPeak = 0f;
 		for ( int i = 0; i < total; i++ )
 			rawPeak = Math.Max( rawPeak, Math.Max( MathF.Abs( _bufL[i] ), MathF.Abs( _bufR[i] ) ) );
@@ -29,9 +32,6 @@ public sealed partial class MusicGen
 			_bufR[i] = (float)Math.Tanh( _bufR[i] * pre );
 		}
 
-		// A touch of stereo room reverb — the dry mix alone read flat/"16-bit".
-		ApplyReverb();
-
 		float peak = 0f;
 		for ( int i = 0; i < total; i++ )
 		{
@@ -41,23 +41,43 @@ public sealed partial class MusicGen
 		return peak > 0.0001f ? _c.MasterPeak / peak : 1f;
 	}
 
-	// The song's room, from the two Config knobs that shape it — trimmed by the genre's own mix
-	// profile. A room is part of what a genre sounds like: ska is recorded in one, metal is
-	// recorded dry and close, country sits in between and centred. The REVERB knob still rides on
-	// top; the trim moves what "0.5" means for this genre.
-	void ApplyReverb()
+	/// <summary>The room's return level into the mix.</summary>
+	const float RoomReturn = 1f;
+
+	/// <summary>A song's room: decay, how bright the tail stays, pre-delay and size, each drawn
+	/// from a band. Every band keeps to a room a band plays in, from a tight studio to a hall: the
+	/// short end is still a space and the long end still lets one chord clear before the next.
+	/// </summary>
+	static Room DrawRoom( Rng rng ) => new()
 	{
-		float wet = Math.Clamp( _reverbWet * _c.MasterReverb * MixTrim( _prof.Mix.Reverb ), 0f, 1f );
-		if ( wet <= 0.0001f ) return;
-		// Tail length. The top of this used to be 0.98, which over combs 25–34 ms long is a ~9
-		// second decay — long past a room and into a delay line whose repeats smear every chord
-		// into the next. 0.94 is ~3 s, which is the longest tail that is still a SPACE the band is
-		// playing in. The tail also darkens as it lengthens: a bright decay that outlasts the bar
-		// accumulates top end instead of dying, and that ringing IS the muddiness.
-		float decay = Math.Clamp( _c.ReverbDecay, 0f, 1f );
-		float feedback = 0.70f + 0.24f * decay;
-		float damp = 0.25f + 0.35f * decay;
-		Reverb.Process( _bufL, 0, wet, feedback, damp, _sr );
-		Reverb.Process( _bufR, Reverb.StereoSpread, wet, feedback, damp, _sr );
-	}
+		Rt60 = 0.6f + 1.2f * rng.Next(),
+		Bright = 4500f + 5500f * rng.Next(),
+		PreDelay = 0.008f + 0.025f * rng.Next(),
+		Size = 0.7f + 0.4f * rng.Next(),
+	};
+
+	/// <summary>A voice's send: its instrument's own amount, scaled by its ROOM knob (0 a quarter
+	/// of it, 1 one and three quarters), the genre's mix profile and the house scale. The solo
+	/// render is dry.</summary>
+	float SendOf( float instrument, float knob ) => _dry ? 0f
+		: instrument * (0.25f + 1.5f * Math.Clamp( knob, 0f, 1f )) * MixTrim( _prof.Mix.Reverb )
+			* Math.Max( 0f, _c.MasterReverb );
+
+	// Each instrument's send at its knob's default: what it sounds like in a room. Sustained,
+	// blown and bowed-sounding parts want more than a strummed or struck one; the hats and the
+	// cymbals already ring and send less than the snare and toms.
+	float SnareSend => SendOf( 0.30f, _c.DrumRoom );
+	float TomSend => SendOf( 0.30f, _c.DrumRoom );
+	float HatSend => SendOf( 0.15f, _c.DrumRoom );
+	float CymbalSend => SendOf( 0.20f, _c.DrumRoom );
+	float SkankSend => SendOf( 0.35f, _c.SkankRoom );
+	float OrganSend => SendOf( 0.45f, _c.OrganRoom );
+	float MelodySend => SendOf( 0.40f, _c.MelodyRoom );
+	float HornSend => SendOf( 0.45f, _c.HornRoom );
+	float KeysSend => SendOf( 0.40f, _c.KeysRoom );
+	float RhythmGtrSend => SendOf( 0.25f, _c.RhythmGtrRoom );
+	float LeadGtrSend => SendOf( 0.40f, _c.LeadGtrRoom );
+
+	/// <summary>The bus a voice writes to, at its send level.</summary>
+	Bus Out( float send ) => new( _bufL, _bufR, _send, send );
 }

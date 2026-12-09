@@ -60,16 +60,16 @@ static class KeysPiano
 
 	/// <summary>
 	/// Render one key, held for <paramref name="hold"/> samples, summing into
-	/// <paramref name="L"/>/<paramref name="R"/> only within [clipFrom, clipTo). A pure function of
+	/// <paramref name="o"/> only within [clipFrom, clipTo). A pure function of
 	/// its arguments.
 	/// </summary>
 	/// <param name="vel">0..1 strike strength: the hammer's hardness.</param>
 	/// <param name="bright">0..1 voicing of the hammers.</param>
-	public static void Render( float[] L, float[] R, int sr, int start, int hold, int midi, float freq,
+	public static void Render( Bus o, int sr, int start, int hold, int midi, float freq,
 		float amp, float vel, float bright, in PianoTone t, int clipFrom, int clipTo )
 	{
 		int len = hold + Tail( sr );
-		int end = Math.Min( Math.Min( L.Length, start + len ), clipTo );
+		int end = Math.Min( Math.Min( o.Length, start + len ), clipTo );
 		if ( end <= Math.Max( start, clipFrom ) || amp <= 0f ) return;
 
 		double B = BA4 * Math.Pow( 2.0, (midi - 69) / BOctave );
@@ -164,8 +164,7 @@ static class KeysPiano
 			int idx = start + i;
 			if ( idx >= clipFrom )
 			{
-				L[idx] += v * amp;
-				R[idx] += v * amp;
+				o.Add( idx, v * amp, v * amp );
 			}
 		}
 	}

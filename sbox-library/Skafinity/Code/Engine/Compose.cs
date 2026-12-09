@@ -141,11 +141,9 @@ public sealed partial class MusicGen
 		// How much this song leans on the ride cymbal vs the closed hats for the main pulse.
 		// Every song can do both — each SECTION rolls its own choice against this preference.
 		_ridePref = prof.DrawRidePref( rng );
+		// The room this song is played in, from its own stream (see DrawRoom).
+		_room = DrawRoom( new Rng( $"{_tag}:room" ) );
 		// Which side the two crashes sit on (±25%); flips per song so the stereo image varies.
-		// How much room this song sits in — per-song character drawn from a band, the way tempo and
-		// swing are, and then trimmed by the genre's own profile in Master(). A fixed value made
-		// every song of a genre sit in the identical space.
-		_reverbWet = ReverbMin + rng.Next() * (ReverbMax - ReverbMin);
 		_crashBrightLeft = rng.Chance( 0.5f );
 		// THE KIT IS SET UP ONCE, the way a drummer sets one up: three toms tuned in the genre's
 		// intervals from the song's own key, and the rack on one side or the other. Drawn from
@@ -246,6 +244,7 @@ public sealed partial class MusicGen
 		int total = _time.TotalSamples + (int)(_sr * RingOutTail * (1f + RitardAmount));
 		_bufL = new float[total];
 		_bufR = new float[total];
+		_send = new float[total];
 
 		for ( int si = 0; si < structure.Count; si++ )
 			RenderSection( structure[si], si, _sectionStart[si], beatsPerBar,

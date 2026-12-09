@@ -83,18 +83,18 @@ public sealed partial class MusicGen
 		switch ( tone.Model )
 		{
 			case KeysModel.Organ:
-				KeysOrgan.Render( _bufL, _bufR, _sr, start, dur, freq, amp, KeysDriveFor(), bright,
+				KeysOrgan.Render( Out( KeysSend ), _sr, start, dur, freq, amp, KeysDriveFor(), bright,
 					tone.Organ, 0, n );
 				break;
 			case KeysModel.Piano:
-				KeysPiano.Render( _bufL, _bufR, _sr, start, dur, midi, freq, amp, Math.Clamp( vel, 0f, 1f ),
+				KeysPiano.Render( Out( KeysSend ), _sr, start, dur, midi, freq, amp, Math.Clamp( vel, 0f, 1f ),
 					bright, tone.Piano, 0, n );
 				break;
 			default:
 				var pt = arp ? PopTones.Arp[_popArp] : PopTones.Pad[_popPad];
 				// PLUCK past halfway turns the held pad into a stab that dies within its own length.
 				if ( !arp && !ring ) { pt.Sustain = 0f; pt.Decay = 0.4f * dur / _sr; }
-				PopSynth.Render( _bufL, _bufR, _sr, start, dur, freq, amp,
+				PopSynth.Render( Out( KeysSend ), _sr, start, dur, freq, amp,
 					Math.Clamp( vel, 0f, 1f ), _c.KeysCutoff / KeysToneRef, 0f, 0f, pt, Seed( start, midi, 0 ) );
 				break;
 		}

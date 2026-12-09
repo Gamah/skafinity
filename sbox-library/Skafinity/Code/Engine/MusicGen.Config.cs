@@ -96,12 +96,13 @@ public sealed partial class MusicGen
 		public float MasterDrive = 1.1f;
 		public float MasterPeak = 0.95f;
 
-		// Master room reverb. The WET is drawn per song (MusicGen.ReverbMin/Max) and trimmed by the
-		// genre's own mix profile; this is the house SCALE over that, not the wet itself — house
-		// config rather than a vibe slider, because bone dry and swimming are both reachable on a
-		// slider and neither is a thing any of these genres is. 1 = as drawn. Decay = tail (0..1).
+		// The house scale over every voice's reverb send (Master.cs). 1 = as designed, 0 = dry.
 		public float MasterReverb = 1.0f;
-		public float ReverbDecay = 0.5f;
+
+		// Each voice's ROOM knob: how much of it the reverb hears (Master.cs). The bass has none
+		// and never sends, and neither does the kick.
+		public float DrumRoom = 0.5f, SkankRoom = 0.5f, OrganRoom = 0.5f, MelodyRoom = 0.5f,
+			HornRoom = 0.5f, KeysRoom = 0.5f, RhythmGtrRoom = 0.5f, LeadGtrRoom = 0.5f;
 
 		// Feel
 		public float OctavePopChance = 0.30f;

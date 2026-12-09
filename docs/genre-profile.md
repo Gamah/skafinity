@@ -340,6 +340,13 @@ designed, 0 = every genre through one neutral mix, 2 = exaggerated. The SHAPE li
 because it is character; only the amount is house config. Voices apply it through `MixTrim(trim)` —
 `_drumLowMul`/`_drumHighMul`/`_midMul` carry it for the kit and the body of the mix.
 
+**The room is a send, not an insert on the mix.** Every voice writes through a `Bus` carrying its
+own send level (`Master.cs`): the instrument's amount, scaled by its ROOM knob (column 4 of the vibe
+grid, so it rolls with the vibe), the genre's `Mix.Reverb` and the house `MasterReverb`. The bass
+and the kick never send, because low end in a room is mud. The room itself (`Reverb.cs`, a feedback
+delay network) is drawn per song by `DrawRoom` (decay, brightness, pre-delay, size) and returns into
+the mix before the master clipper.
+
 **Double-tracking width has a ceiling, and it is not every voice's friend.** `WidthDetune` is
 bounded at 20 cents: a few cents between two takes reads as two performances, tens of cents reads
 as out of tune, and this is house config with no listener-facing undo. `Detune` (the unison spread

@@ -113,7 +113,7 @@ public sealed partial class MusicGen
 		for ( int k = first; k < _events.Count; k++ )
 		{
 			var ev = _events[k];
-			GuitarSynth.Render( _bufL, _bufR, ev, rig, _sr, 0, _bufL.Length );
+			GuitarSynth.Render( Out( RhythmGtrSend ), ev, rig, _sr, 0, _bufL.Length );
 			if ( ev.P.Amp > 0f ) ev.P = new Patch { Voices = 1, Amp = 1e-30f, Cutoff = 100f };
 			_events[k] = ev;
 		}

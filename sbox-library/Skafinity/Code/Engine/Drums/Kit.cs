@@ -788,6 +788,7 @@ public sealed partial class MusicGen
 	/// alternation is a POSITION, not a second kick sound. 0 is the single pedal.</param>
 	internal void RenderKick( int start, Rng noise, float amp, in KickTone k, float pan )
 	{
+		var o = Out( 0f );
 		if ( _drumGain <= 0f ) return;
 		start = Math.Max( 0, start + _time.DrumPush );
 
@@ -853,7 +854,7 @@ public sealed partial class MusicGen
 			int rem = dur - i;
 			if ( rem < fade ) v *= rem / (float)fade;
 			v *= gain;
-			_bufL[start + i] += v * gL; _bufR[start + i] += v * gR;
+			o.Add( start + i, v * gL, v * gR );
 		}
 
 		// The beater coming back off the head. It is the SAME stroke, not a second note, so it
@@ -881,6 +882,7 @@ public sealed partial class MusicGen
 
 	internal void RenderSnare( int start, Rng noise, float level, in SnareTone s )
 	{
+		var o = Out( SnareSend );
 		if ( _drumGain <= 0f ) return;
 		start = Math.Max( 0, start + _time.DrumPush );
 		// The drum stream pays one value per sample of Dur, exactly, so the patterns drawn after
@@ -932,7 +934,7 @@ public sealed partial class MusicGen
 			int rem = len - i;
 			if ( rem < fade ) v *= rem / (float)fade;
 			v = v * amp2;
-			_bufL[start + i] += v; _bufR[start + i] += v;
+			o.Add( start + i, v, v );
 		}
 	}
 
@@ -997,6 +999,7 @@ public sealed partial class MusicGen
 
 	void RenderTomAt( int start, float baseFreq, float gL, float gR, float amp, in TomTone k )
 	{
+		var o = Out( TomSend );
 		start = Math.Max( 0, start + _time.DrumPush );
 		// A bigger head rings longer, in proportion to its period. Open, a close-miked tom rings far
 		// longer (Virtuosity Drums: −20 dB in 165 ms at 180 Hz, 620 ms at 116 Hz), but a fill plays
@@ -1030,7 +1033,7 @@ public sealed partial class MusicGen
 			int rem = len - i;
 			if ( rem < fade ) v *= rem / (float)fade;
 			v *= gain;
-			_bufL[start + i] += v * gL; _bufR[start + i] += v * gR;
+			o.Add( start + i, v * gL, v * gR );
 		}
 	}
 
@@ -1056,6 +1059,7 @@ public sealed partial class MusicGen
 	internal void RenderHat( int start, float openness, float amp, Rng noise, in HatTone h,
 		int chokeAt = int.MaxValue )
 	{
+		var o = Out( HatSend );
 		if ( _drumGain <= 0f ) return;
 		start = Math.Max( 0, start + _time.DrumPush );
 		// Closed/open hats live on the left of the kit (the hi-hat stand); ride sits opposite.
@@ -1120,7 +1124,7 @@ public sealed partial class MusicGen
 			}
 			if ( start + i >= chokeAt ) chokeEnv *= chokeStep;
 			v = v * amp * _c.HatBalance * _drumGain * _drumHighMul * chokeEnv * h.Level;
-			_bufL[start + i] += v * gL; _bufR[start + i] += v * gR;
+			o.Add( start + i, v * gL, v * gR );
 		}
 	}
 
@@ -1204,6 +1208,7 @@ public sealed partial class MusicGen
 	internal void RenderCymbal( int start, float amp, float[][] t, float balance, float pan,
 		int chokeAt = int.MaxValue, float chokeTau = HandChoke )
 	{
+		var o = Out( CymbalSend );
 		if ( _drumGain <= 0f || amp <= 0f || t == null ) return;
 		start = Math.Max( 0, start + _time.DrumPush );
 		int end = Math.Min( _bufL.Length, start + t[0].Length );
@@ -1226,7 +1231,7 @@ public sealed partial class MusicGen
 				if ( chokeEnv < 1e-4f ) break;
 			}
 			float v = (t[0][i] * loG + t[1][i] * hiG) * chokeEnv;
-			_bufL[start + i] += v * gL; _bufR[start + i] += v * gR;
+			o.Add( start + i, v * gL, v * gR );
 		}
 	}
 

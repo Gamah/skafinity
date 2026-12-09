@@ -110,7 +110,7 @@ readonly struct TuneVocab
 /// effect back at runtime without a rebuild.</summary>
 readonly struct MixProfile
 {
-	/// <summary>Multipliers on the master reverb wet, the stereo width, and the three broad
+	/// <summary>Multipliers on every voice's reverb send, the stereo width, and the three broad
 	/// bands (bass/low, body/mid, cymbals+top).</summary>
 	public readonly float Reverb, Width, Low, Mid, High;
 

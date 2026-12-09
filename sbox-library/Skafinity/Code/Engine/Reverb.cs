@@ -2,86 +2,113 @@ using System;
 
 namespace Skafinity;
 
+/// <summary>What one song's room is: drawn per song, so no two rooms are quite alike.</summary>
+struct Room
+{
+	public float Rt60;      // seconds for the tail to fall 60 dB at low frequencies
+	public float Bright;    // Hz, where the tail's high end starts dying faster than its body
+	public float PreDelay;  // seconds between a note and its first reflection
+	public float Size;      // scales every delay line: a bigger room spaces its echoes wider
+}
+
 /// <summary>
-/// Master room reverb — a Schroeder/Freeverb-style bank: several parallel damped comb filters
-/// (the dense tail) feeding a chain of allpasses (diffusion). The two channels use slightly
-/// different delay lengths so the room is decorrelated, which is what gives it real stereo
-/// width and depth rather than a mono wash in both ears.
-///
-/// Stateless between calls: <see cref="Process"/> allocates its own delay lines, runs one
-/// channel start to finish, and drops them. The dry mix alone read flat/"16-bit".
+/// The room: a feedback delay network. The send is high-passed (low end in a room is mud, and the
+/// bass and kick never send), pre-delayed, diffused through four allpasses, then circulated
+/// through eight delay lines mixed by a Householder matrix. Each line's gain gives the room its
+/// RT60, and a low-pass in each loop makes the top decay faster than the body, as air and walls
+/// do. The lines' lengths are mutually prime and slowly modulated, so the tail is dense rather
+/// than a set of pitched combs. Even lines feed the left output and odd the right, which is what
+/// makes it a stereo room rather than one mono tail in both ears.
 /// </summary>
 static class Reverb
 {
-	// Freeverb's full tuning. The bank was six combs and three allpasses, which is what made a
-	// long tail read as a flutter ECHO rather than a room: at 25–34 ms apart, six repeats per
-	// pass is sparse enough for the ear to count them. Density is what separates a reverb from a
-	// delay line, and it costs one multiply-add per sample per stage.
-	static readonly int[] CombBase = { 1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617 }; // @ 44.1k
-	static readonly int[] ApBase = { 556, 441, 341, 225 };
+	/// <summary>Delay lines at Size 1, milliseconds.</summary>
+	static readonly float[] LineMs = { 29.7f, 37.1f, 41.1f, 43.7f, 47.9f, 53.3f, 59.1f, 67.3f };
+	static readonly float[] DiffuseMs = { 4.7f, 3.6f, 12.7f, 9.3f };
+	const float DiffuseGain = 0.6f;
+	const float SendHighpass = 250f;
+	const float ModDepthMs = 0.25f;
 
-	/// <summary>R-channel delay offset, in samples, that decorrelates the two rooms.</summary>
-	public const int StereoSpread = 23;
-
-	const float ApGain = 0.5f;   // allpass coefficient
-	const float InGain = 0.25f;  // drive into the reverb
-
-	/// <summary>Add the wet room onto <paramref name="buf"/> in place.</summary>
-	/// <param name="delayOffset">Per-channel delay offset — 0 for L, <see cref="StereoSpread"/>
-	/// for R.</param>
-	/// <param name="wet">Wet mix, 0..1.</param>
-	/// <param name="feedback">Comb feedback — the tail length.</param>
-	/// <param name="damp">HF damping in the tail, 0..1. A long tail has to get DARKER as it
-	/// decays or the top end accumulates instead of dying, which is the metallic ring a bright
-	/// long room has; the caller scales this with the tail length.</param>
-	/// <param name="sampleRate">Delay lengths are authored at 44.1k and scaled to this.</param>
-	public static void Process( float[] buf, int delayOffset, float wet, float feedback, float damp,
-		int sampleRate )
+	/// <summary>Add the room's response to <paramref name="send"/> onto L and R, scaled by
+	/// <paramref name="gain"/>.</summary>
+	public static void Process( float[] send, float[] L, float[] R, in Room room, float gain, int sr )
 	{
-		damp = Math.Clamp( damp, 0f, 0.95f );
-		float damp1 = 1f - damp;
-		double srk = sampleRate / 44100.0;
+		int n = Math.Min( send.Length, L.Length );
+		const int N = 8;
+		var lines = new float[N][];
+		var len = new float[N];
+		var w = new int[N];
+		var g = new float[N];
+		var lp = new float[N];
+		var modW = new double[N];
+		int mod = 2 * (int)(ModDepthMs * 0.001f * sr) + 4;
+		for ( int k = 0; k < N; k++ )
+		{
+			len[k] = LineMs[k] * room.Size * 0.001f * sr;
+			lines[k] = new float[(int)len[k] + mod + 2];
+			g[k] = MathF.Pow( 10f, -3f * len[k] / (Math.Max( 0.1f, room.Rt60 ) * sr) );
+			modW[k] = 2 * Math.PI * (0.31 + 0.13 * k) / sr;
+		}
+		float dampA = 1f - MathF.Exp( -2f * MathF.PI * room.Bright / sr );
+		float hpA = MathF.Exp( -2f * MathF.PI * SendHighpass / sr );
 
-		int nc = CombBase.Length, na = ApBase.Length;
-		var combBuf = new float[nc][];
-		var combIdx = new int[nc];
-		var combStore = new float[nc];
-		for ( int j = 0; j < nc; j++ )
-			combBuf[j] = new float[Math.Max( 1, (int)Math.Round( (CombBase[j] + delayOffset) * srk ) )];
-		var apBuf = new float[na][];
-		var apIdx = new int[na];
-		for ( int j = 0; j < na; j++ )
-			apBuf[j] = new float[Math.Max( 1, (int)Math.Round( (ApBase[j] + delayOffset) * srk ) )];
+		var dif = new float[DiffuseMs.Length][];
+		var di = new int[DiffuseMs.Length];
+		for ( int k = 0; k < dif.Length; k++ ) dif[k] = new float[Math.Max( 1, (int)(DiffuseMs[k] * 0.001f * sr) )];
 
-		int n = buf.Length;
+		int pre = Math.Max( 1, (int)(room.PreDelay * sr) );
+		var preBuf = new float[pre];
+		int pi = 0;
+		float hpX = 0f, hpY = 0f;
+		var outv = new float[N];
+		float depth = ModDepthMs * 0.001f * sr;
+		float norm = gain / MathF.Sqrt( N );
+
 		for ( int i = 0; i < n; i++ )
 		{
-			float input = buf[i] * InGain;
-			float acc = 0f;
-			for ( int j = 0; j < nc; j++ )
+			// The send, high-passed and pre-delayed.
+			float x = send[i];
+			hpY = hpA * (hpY + x - hpX); hpX = x;
+			float s = preBuf[pi]; preBuf[pi] = hpY; if ( ++pi >= pre ) pi = 0;
+
+			// Schroeder allpasses: the attack of the room smeared into a wash before it circulates.
+			for ( int k = 0; k < dif.Length; k++ )
 			{
-				var cb = combBuf[j];
-				int idx = combIdx[j];
-				float r = cb[idx];
-				combStore[j] = r * damp1 + combStore[j] * damp;
-				cb[idx] = input + combStore[j] * feedback;
-				if ( ++idx >= cb.Length ) idx = 0;
-				combIdx[j] = idx;
-				acc += r;
+				var b = dif[k];
+				float d = b[di[k]];
+				float v = s + DiffuseGain * d;
+				b[di[k]] = v;
+				s = d - DiffuseGain * v;
+				if ( ++di[k] >= b.Length ) di[k] = 0;
 			}
-			acc /= nc;
-			for ( int j = 0; j < na; j++ )
+
+			// Read each line at its modulated length, damp it, and mix through the Householder
+			// matrix (reflect about the mean), which keeps the loop lossless before the gains.
+			float sum = 0f;
+			for ( int k = 0; k < N; k++ )
 			{
-				var ab = apBuf[j];
-				int idx = apIdx[j];
-				float r = ab[idx];
-				float o = r - acc;
-				ab[idx] = acc + r * ApGain;
-				if ( ++idx >= ab.Length ) idx = 0;
-				apIdx[j] = idx;
-				acc = o;
+				var b = lines[k];
+				double rd = w[k] - len[k] - depth * (1 + Math.Sin( modW[k] * i ));
+				while ( rd < 0 ) rd += b.Length;
+				int r0 = (int)rd; float fr = (float)(rd - r0);
+				int r1 = r0 + 1 >= b.Length ? 0 : r0 + 1;
+				float v = b[r0] + (b[r1] - b[r0]) * fr;
+				lp[k] += dampA * (v - lp[k]);
+				outv[k] = lp[k] * g[k];
+				sum += outv[k];
 			}
-			buf[i] += wet * acc;
+			float mean = sum * (2f / N);
+			float l = 0f, r = 0f;
+			for ( int k = 0; k < N; k++ )
+			{
+				var b = lines[k];
+				b[w[k]] = outv[k] - mean + ((k & 1) == 0 ? s : -s);
+				if ( ++w[k] >= b.Length ) w[k] = 0;
+				if ( (k & 1) == 0 ) l += (k & 2) == 0 ? outv[k] : -outv[k];
+				else r += (k & 2) == 0 ? outv[k] : -outv[k];
+			}
+			L[i] += l * norm;
+			R[i] += r * norm;
 		}
 	}
 }

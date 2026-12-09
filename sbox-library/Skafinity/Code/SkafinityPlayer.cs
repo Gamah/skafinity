@@ -155,9 +155,6 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 	[Property, Group( "Feel" ), Range( 0f, 1f )] public float MelodyLeapChance { get; set; } = 0.18f;
 	[Property, Group( "Feel" ), Range( 0f, 12f )] public float MelodyVibrato { get; set; } = 5.0f;
 
-	// ── Stereo ──
-	/// <summary>Master reverb send — the GLOBAL "REVERB" vibe knob's resting value.</summary>
-
 	// ── Lead instrument (RNG picks one per tag, weighted; Force overrides) ──
 	[Property, Group( "Instrument" ), Range( 0f, 4f )] public float TrumpetWeight { get; set; } = 1.0f;
 	[Property, Group( "Instrument" ), Range( 0f, 4f )] public float SaxWeight { get; set; } = 1.0f;

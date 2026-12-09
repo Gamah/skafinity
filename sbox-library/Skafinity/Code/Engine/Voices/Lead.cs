@@ -368,7 +368,7 @@ public sealed partial class MusicGen
 		pt.Decay = (float)Math.Max( 0.05, decaySec );
 		// One take at the song's lead pan: doubling a solo line into two detuned takes beats on
 		// held notes and smears pitch on runs. Width is for the chordal voices.
-		PopSynth.Render( _bufL, _bufR, _sr, at, dur, freq, amp, 0.8f, _c.LeadGtrCutoff / LeadGtrToneDefault,
+		PopSynth.Render( Out( LeadGtrSend ), _sr, at, dur, freq, amp, 0.8f, _c.LeadGtrCutoff / LeadGtrToneDefault,
 			_leadPan, from, pt, Seed( at, midi, 2 ) );
 	}
 
@@ -419,6 +419,6 @@ public sealed partial class MusicGen
 	{
 		if ( n.Start < 0 || n.Dur <= 0 ) return;
 		_events.Add( new NoteEvent { Start = n.Start, Dur = 0, Freq = n.Freq, P = new Patch { Amp = n.Amp, Voices = 1 } } );
-		LeadSynth.Render( n, _bufL, _bufR, 0, _bufL.Length, _sr );
+		LeadSynth.Render( n, Out( n.Model == LeadModel.Guitar ? LeadGtrSend : MelodySend ), 0, _bufL.Length, _sr );
 	}
 }

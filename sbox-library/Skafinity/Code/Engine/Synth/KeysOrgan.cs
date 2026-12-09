@@ -55,17 +55,17 @@ static class KeysOrgan
 
 	/// <summary>
 	/// Render one key, held for <paramref name="hold"/> samples, summing into
-	/// <paramref name="L"/>/<paramref name="R"/> only within [clipFrom, clipTo). A pure function of
+	/// <paramref name="o"/> only within [clipFrom, clipTo). A pure function of
 	/// its arguments: the rotor angle is a function of the absolute sample, so notes rendered
 	/// apart still turn the same speaker.
 	/// </summary>
 	/// <param name="bright">0..1 — pulls the upper drawbars (4' and above) out or in from the
 	/// registration's own setting, which sits at 0.44.</param>
-	public static void Render( float[] L, float[] R, int sr, int start, int hold, float freq, float amp,
+	public static void Render( Bus o, int sr, int start, int hold, float freq, float amp,
 		float drive, float bright, in OrganTone t, int clipFrom, int clipTo )
 	{
 		int len = hold + Tail( sr );
-		int end = Math.Min( Math.Min( L.Length, start + len ), clipTo );
+		int end = Math.Min( Math.Min( o.Length, start + len ), clipTo );
 		if ( end <= Math.Max( start, clipFrom ) || amp <= 0f ) return;
 
 		var f = new double[10];
@@ -164,8 +164,7 @@ static class KeysOrgan
 			int idx = start + i;
 			if ( idx >= clipFrom )
 			{
-				L[idx] += l * amp;
-				R[idx] += r * amp;
+				o.Add( idx, l * amp, r * amp );
 			}
 		}
 	}

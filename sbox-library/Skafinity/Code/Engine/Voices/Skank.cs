@@ -134,7 +134,7 @@ public sealed partial class MusicGen
 			}
 			var (buf, used) = SkankGuitar.Chop( offs, freqs, holds, amps, vel, _sr, Seed( s0, tones, t ) );
 			SkankGuitar.Rig( buf, used, _sr, _c.SkankCutoff, _c.SkankDrive, _c.SkankHighpass );
-			Stamp( buf, used, s0, _events[first + t].P.Pan, vol * SkankLevel );
+			Stamp( buf, used, s0, _events[first + t].P.Pan, vol * SkankLevel, SkankSend );
 		}
 	}
 
@@ -163,19 +163,19 @@ public sealed partial class MusicGen
 					ev.P.Vibrato, ev.P.VibDepth, t * 0.25f, Seed( ev.Start, k, t ) );
 			}
 			SkankOrgan.Cabinet( buf, buf.Length, _sr, _c.OrganCutoff, OrganDrive );
-			Stamp( buf, buf.Length, s0, _events[first + t].P.Pan, vol * OrganLevel );
+			Stamp( buf, buf.Length, s0, _events[first + t].P.Pan, vol * OrganLevel, OrganSend );
 		}
 	}
 
-	void Stamp( float[] buf, int n, int at, float pan, float gain )
+	void Stamp( float[] buf, int n, int at, float pan, float gain, float send )
 	{
 		StereoGains( pan, out float gL, out float gR );
+		var o = Out( send );
 		int end = Math.Min( _bufL.Length, at + n );
 		for ( int i = Math.Max( 0, at ); i < end; i++ )
 		{
 			float v = buf[i - at] * gain;
-			_bufL[i] += v * gL;
-			_bufR[i] += v * gR;
+			o.Add( i, v * gL, v * gR );
 		}
 	}
 

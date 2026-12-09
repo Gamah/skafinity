@@ -36,15 +36,15 @@ static class LeadSynth
 		_ => (int)(LeadWind.Tones[(int)n.Model].Release * 7 * sr),
 	};
 
-	/// <summary>Add the note into <paramref name="L"/>/<paramref name="R"/>, writing only indices
+	/// <summary>Add the note into <paramref name="o"/>, writing only indices
 	/// in <c>[clipFrom, clipTo)</c>. The note is always computed from its own start, because every
 	/// model carries state (a string, a filter) that cannot be resumed mid-note.</summary>
-	public static void Render( in LeadNote n, float[] L, float[] R, int clipFrom, int clipTo, int sr )
+	public static void Render( in LeadNote n, Bus bus, int clipFrom, int clipTo, int sr )
 	{
-		int end = Math.Min( Math.Min( L.Length, clipTo ), n.Start + n.Dur + Tail( n, sr ) );
+		int end = Math.Min( Math.Min( bus.Length, clipTo ), n.Start + n.Dur + Tail( n, sr ) );
 		if ( n.Amp <= 0f || end <= Math.Max( clipFrom, n.Start ) ) return;
 		StereoGains( n.Pan, out float gL, out float gR );
-		var o = new Out { L = L, R = R, From = clipFrom, Start = n.Start, End = end, GL = gL * n.Amp, GR = gR * n.Amp };
+		var o = new Out { Bus = bus, From = clipFrom, Start = n.Start, End = end, GL = gL * n.Amp, GR = gR * n.Amp };
 		switch ( n.Model )
 		{
 			case LeadModel.Guitar: LeadString.Render( n, ref o, sr ); break;
@@ -56,7 +56,7 @@ static class LeadSynth
 	/// <summary>Where a model writes: the note's span in the buffer and the window it owns.</summary>
 	public struct Out
 	{
-		public float[] L, R;
+		public Bus Bus;
 		public int From, Start, End;
 		public float GL, GR;
 		/// <summary>Samples from the note's start the model must compute.</summary>
@@ -65,8 +65,7 @@ static class LeadSynth
 		{
 			int idx = Start + i;
 			if ( idx < From ) return;
-			L[idx] += v * GL;
-			R[idx] += v * GR;
+			Bus.Add( idx, v * GL, v * GR );
 		}
 	}
 
