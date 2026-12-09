@@ -19,28 +19,78 @@ public sealed partial class MusicGen
 		? 1f + 0.2f * MathF.Max( 1f, _c.KeysDrive )
 		: MathF.Max( 1f, _c.KeysDrive );
 
-	/// <summary>Per-genre level (measured with `--levels`). Pop's pad is a held chord and pours
-	/// far more energy into the mix than country's stabs at the same balance.</summary>
+	/// <summary>Per-genre level of the keys' Patch voice, which only pop's ending chord plays
+	/// (measured with `--levels`). Pop's pad is a held chord and pours far more energy into the mix
+	/// than country's stabs at the same balance.</summary>
 	float KeysLevel() => _genre == 5 ? 0.75f : 1f;
 
-	void EmitKeys( int tick, int durTicks, int midi, float vel, bool ring, int voices, Voicing vc )
+	enum KeysModel { Organ, Piano, Poly }
+
+	/// <summary>One genre's keyboard: the instrument, its tone, and its trim on top of
+	/// <c>KeysBalance</c> (measured with <c>--levels</c>).</summary>
+	struct KeysTone
 	{
+		public KeysModel Model;
+		public float Level;
+		public OrganTone Organ;
+		public PianoTone Piano;
+		public PolyTone Poly;
+	}
+
+	static readonly OrganTone RockOrgan = new()
+	{
+		Drawbars = "688800000", Perc = 0f, PercDecay = 0.2f, Click = 0.5f, HornHz = 0.8f, DrumHz = 0.7f,
+	};
+
+	/// <summary>Per genre. Only the genres whose profile has a keys part are heard; the rest
+	/// carry the organ so every index is an instrument.</summary>
+	static readonly KeysTone[] KeysTones =
+	{
+		new() { Model = KeysModel.Organ, Level = 1f, Organ = RockOrgan },
+		new() { Model = KeysModel.Organ, Level = 0.238f, Organ = RockOrgan },
+		new() { Model = KeysModel.Piano, Level = 1.16f, Piano = new() { Detune = 9f, Thump = 0.15f } },
+		new() { Model = KeysModel.Organ, Level = 1f, Organ = RockOrgan },
+		new() { Model = KeysModel.Organ, Level = 1f, Organ = RockOrgan },
+		new() { Model = KeysModel.Poly, Level = 1.066f, Poly = new()
+			{ Detune = 14f, PadAttack = 0.03f, ChorusHz = 0.5f, Chorus = 0.5f } },
+	};
+
+	void EmitKeys( int tick, int durTicks, int midi, float vel, bool ring, int voices )
+	{
+		int start = _time.TickToSample( tick );
 		int dur = _time.SpanSamples( tick, durTicks );
-		double dec = _time.SpanSeconds( tick, durTicks ) * (ring ? 0.9 : 0.4);
-		var keys = new Patch
+		if ( start < 0 || dur <= 0 ) return;
+		float freq = Midi( midi );
+		var tone = KeysTones[_genre];
+		float amp = _c.KeysVol * _c.KeysBalance * tone.Level * _midMul / Math.Max( 1, voices ) * NoteGain( vel );
+		// The note is queued as the score's record of it (onsets, --score) with its filter shut:
+		// Cutoff 0 holds the patch's low-pass at zero, so RenderEvent sums exact zeros and its
+		// envelope ends it within a few samples.
+		RenderPatch( start, dur, freq, new Patch { Voices = 1, Amp = amp, Decay = 1e-6 }, mono: true );
+		if ( amp <= 0f ) return;
+
+		// The models are not Patch voices, so they are synthesised here, straight into the buffer,
+		// the way the kit is. Not double-tracked: the keys sound their whole voicing at once, and a
+		// second detuned take of every chord tone beats like an out-of-tune keyboard.
+		// TONE spans 500..8000 Hz; the models take it as a 0..1 brightness on a log scale.
+		float bright = Math.Clamp( MathF.Log( _c.KeysCutoff / 500f ) / MathF.Log( 16f ), 0f, 1f );
+		int n = _bufL.Length;
+		switch ( tone.Model )
 		{
-			Osc = 1, Voices = 2, Detune = _c.Detune * 0.5f,
-			Amp = _c.KeysVol * _c.KeysBalance * KeysLevel() * _midMul / Math.Max( 1, voices ) * NoteGain( vel ),
-			Attack = 0.004f, Decay = dec, Sustain = ring ? 0.6f : 0.2f, Sustained = ring,
-			Cutoff = _c.KeysCutoff, CutEnv = 250f, Reso = 1.0f,
-			Drive = KeysDriveFor(), Pan = 0f,
-		};
-		ApplyVoicing( ref keys, vc );
-		// NOT double-tracked. The keys already sound their whole voicing as simultaneous notes, each
-		// a 2-voice detuned unison; doubling that put four detuned oscillators on every chord tone
-		// and the beating between them read as an out-of-tune keyboard rather than as width. A
-		// doubled part wants to be one line or a strum, not a stack of held thirds.
-		RenderPatch( _time.TickToSample( tick ), dur, Midi( midi ), keys, mono: true );
+			case KeysModel.Organ:
+				KeysOrgan.Render( _bufL, _bufR, _sr, start, dur, freq, amp, KeysDriveFor(), bright,
+					tone.Organ, 0, n );
+				break;
+			case KeysModel.Piano:
+				KeysPiano.Render( _bufL, _bufR, _sr, start, dur, midi, freq, amp, Math.Clamp( vel, 0f, 1f ),
+					bright, tone.Piano, 0, n );
+				break;
+			default:
+				double dec = _time.SpanSeconds( tick, durTicks ) * (ring ? 0.9 : 0.4);
+				KeysPoly.Render( _bufL, _bufR, _sr, start, dur, freq, amp, dec, ring ? 0.6f : 0.2f, ring,
+					_c.KeysCutoff, KeysDriveFor(), tone.Poly, 0, n );
+				break;
+		}
 	}
 
 	// ── Rock keys: the Charleston stab ──
@@ -52,7 +102,6 @@ public sealed partial class MusicGen
 		int kBase = Register( 2 );
 		float chug = Math.Clamp( _c.KeysChug, 0f, 1f );
 		bool ring = chug < 0.5f;
-		var vc = Roll( Expr( "KEYS" ), 0, NoPrev, exprRng );
 		foreach ( var h in hits )
 		{
 			int len = Math.Max( 1, (int)(CompLen( h.SpanTicks, ring ) * Math.Max( 0.25f, 1f - 0.7f * chug )) );
@@ -60,7 +109,7 @@ public sealed partial class MusicGen
 			{
 				var tones = ChordMidis( kBase, chord, t );
 				foreach ( var m in tones )
-					EmitKeys( t, d, m, h.Vel, ring, tones.Length, vc );
+					EmitKeys( t, d, m, h.Vel, ring, tones.Length );
 			}
 		}
 	}
@@ -71,7 +120,6 @@ public sealed partial class MusicGen
 	void RenderHonkyTonkBar( List<Hit> hits, int chord, Rng rng, Rng exprRng )
 	{
 		int kBase = Register( 2 );
-		var vc = Roll( Expr( "KEYS" ), 0, NoPrev, exprRng );
 		foreach ( var h in hits )
 		{
 			int len = Math.Max( 1, (int)(CompLen( h.SpanTicks, false ) * 0.9f) );
@@ -79,9 +127,9 @@ public sealed partial class MusicGen
 			{
 				var tones = ChordMidis( kBase, chord, t );
 				foreach ( var m in tones )
-					EmitKeys( t, d, m, h.Vel, false, tones.Length + 1, vc );
+					EmitKeys( t, d, m, h.Vel, false, tones.Length + 1 );
 				EmitKeys( t, d, tones[0] - 12, h.Vel * 0.8f, false,
-					tones.Length + 1, vc );
+					tones.Length + 1 );
 			}
 		}
 	}
@@ -93,7 +141,6 @@ public sealed partial class MusicGen
 	{
 		int kBase = Register( 2 );
 		float pluck = Math.Clamp( _c.KeysChug, 0f, 1f );
-		var vc = Roll( Expr( "KEYS" ), 0, NoPrev, exprRng );
 		foreach ( var h in hits )
 		{
 			int len = Math.Max( 1, (int)(h.SpanTicks * Math.Max( 0.2f, 1f - 0.75f * pluck )) );
@@ -102,7 +149,7 @@ public sealed partial class MusicGen
 				var tones = ChordMidis( kBase, chord, t );
 				foreach ( var m in tones )
 					EmitKeys( t, d, m, h.Vel * 0.85f * _compTrim, pluck < 0.5f,
-						tones.Length, vc );
+						tones.Length );
 			}
 		}
 	}
@@ -113,14 +160,13 @@ public sealed partial class MusicGen
 	void RenderArpBar( List<Hit> hits, int chord, Rng rng, Rng exprRng )
 	{
 		int kBase = Register( 2 );
-		var vc = Roll( Expr( "KEYS" ), 0, NoPrev, exprRng );
 		foreach ( var h in hits )
 		{
 			if ( !CompFigure.IsTone( h.Value ) ) continue;
 			int len = Math.Max( 1, (int)(h.SpanTicks * 0.9f) );
 			EmitKeys( h.Tick, len,
 				ChordToneMidi( kBase, chord, CompFigure.ToneIndex( h.Value ), h.Tick ),
-				h.Vel * 0.7f, false, 1, vc );
+				h.Vel * 0.7f, false, 1 );
 		}
 	}
 }
