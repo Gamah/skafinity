@@ -766,7 +766,10 @@ public sealed partial class MusicGen
 	{
 		int span = toTick - fromTick;
 		if ( span <= 0 ) return;
-		int beats = Math.Max( 1, span / Timing.TicksPerBeat );
+		// The grid is laid over the COUNTED beat (GenreProfile.FillPulse). A span that ends part way
+		// through one plays only the cells before it ends.
+		int unit = Timing.TicksPerBeat * Math.Max( 1, _prof.FillPulse );
+		int beats = Math.Max( 1, (span + unit - 1) / unit );
 
 		var shape = rng.PickWeighted( FillShapeTable, _prof.FillShapes );
 		// A SHUFFLE IS ALREADY A TRIPLET FEEL, so a fill on the straight grid under one is not
@@ -785,7 +788,7 @@ public sealed partial class MusicGen
 		// A fill longer than a bar still has to keep the time while it happens. A gesture or a
 		// pickup stretched over two bars is not a sparser fill, it is a hole in the arrangement —
 		// the kit has already handed over to it, so there is nothing else playing the beat.
-		if ( beats > 4 && shape != FillShape.Rolling ) shape = FillShape.Ramp;
+		if ( span > _time.BarTicks && shape != FillShape.Rolling ) shape = FillShape.Ramp;
 
 		// And the same rule from the other end: a PICKUP is a wait and then a flurry, so it needs a
 		// span to wait in. Over one beat there is nothing to wait through and the shape degenerates
@@ -806,7 +809,7 @@ public sealed partial class MusicGen
 
 		for ( int b = 0; b < beats; b++ )
 		{
-			int beatTick = fromTick + b * Timing.TicksPerBeat;
+			int beatTick = fromTick + b * unit;
 			bool last = b == beats - 1;
 			float dens = ShapeDensity( shape, beats == 1 ? 1f : b / (beats - 1f), last );
 			// The flurry is a straight-grid gesture: a triplet fill is already a different feel
@@ -820,13 +823,14 @@ public sealed partial class MusicGen
 				float r = rng.Next(), d = rng.Next();
 				if ( i >= n ) continue;
 				float p = flurry ? flurryK * FillFlurry[i] : cells[i];
-				int cellTick = beatTick + i * Timing.TicksPerBeat / n;
+				int cellTick = beatTick + i * unit / n;
+				if ( cellTick >= toTick ) continue;
 				if ( r >= Math.Clamp( p * dens * FillAgainst( cellTick ), 0f, 1f ) ) continue;
 
 				// A tuplet divides its own span evenly; a straight cell is a grid position and
 				// shuffles with everything else the band lands on (see Timing).
 				int t = triplet
-					? _time.EvenSpan( beatTick, Timing.TicksPerBeat, i / (double)n )
+					? _time.EvenSpan( beatTick, unit, i / (double)n )
 					: _time.TickToSample( cellTick );
 
 				// A fill is a phrase: it leans into the bar line it is landing on, and it reads

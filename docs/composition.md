@@ -292,7 +292,9 @@ genuinely drifts and comes back.
   (`GenreProfile.FillHits`, in hits per bar across the whole kit, against a measured rock fill's
   13.2; the per-cell occupancy grid is eighths at 1.0 with sixteenth ornament at 0.62, from the
   dataset's histogram, and a target becomes chances by a **water-fill rather than a scale** — the
-  beats reach certainty first and what a busier drummer adds is ornament). **Dynamics**: it goes
+  beats reach certainty first and what a busier drummer adds is ornament). The grid sits on the
+  **counted** beat (`GenreProfile.FillPulse`): ska's engine tempo is the double-time reading, so
+  its counted beat is two engine beats, and its fills would otherwise run in 32nds. **Dynamics**: it goes
   through `NoteGain` like every other voice. `FillCells` fixes the per-beat draw count across all
   three grids so the TRIPLET knob cannot change how much of the stream a fill spends.
 - **Short songs are the point.** This is a game, not a record: the toy streams endlessly while

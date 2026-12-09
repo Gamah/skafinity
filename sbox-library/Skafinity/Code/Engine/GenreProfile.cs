@@ -324,6 +324,11 @@ sealed class GenreProfile
 	/// citation, and each says which way it leans and why.</summary>
 	public float FillHits { get; init; } = 13f;
 
+	/// <summary>Engine beats per beat a drummer counts, for the fill grid. A fill's sixteenths are
+	/// sixteenths of the COUNTED beat; a genre whose engine tempo is the double-time reading (ska,
+	/// where the skank fires once per engine beat) would otherwise fill in 32nds.</summary>
+	public int FillPulse { get; init; } = 1;
+
 	/// <summary>Weights over <see cref="FillShape"/>, in declaration order — how this genre's fills
 	/// are shaped, which is the half of a fill that density cannot say. Country's vocabulary is a
 	/// lick out of the train beat, pop's is a programmed pickup, metal's is the roll.</summary>
@@ -563,7 +568,8 @@ sealed class GenreProfile
 			Grooves = DrumGroove.SkaPunk, GrooveWeights = new[] { 3, 2 },
 			// A shade under rock: the horns answer the fill, so it does not have to fill the space
 			// on its own. Ramp-led, with the flick off the last chop that its comp figures carry.
-			FillHits = 12f, FillShapes = new[] { 4, 2, 2, 2 },
+			// The tempo is counted double (see BpmMin), so a counted beat is two engine beats.
+			FillHits = 12f, FillPulse = 2, FillShapes = new[] { 4, 2, 2, 2 },
 			Toms = TomTune.Fourths,
 			// The horn line: eighth-led and busy, phrased in short answers. Ska's tune is the section
 				// singing over an offbeat bed, so it leans on the eighth and does not sit on long notes.
