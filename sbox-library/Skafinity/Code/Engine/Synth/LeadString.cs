@@ -26,30 +26,31 @@ struct LeadRig
 static class LeadString
 {
 	/// <summary>Indexed by genre; ska's lead is a horn, pop's a synth. Rock and punk drive a
-	/// crunch amp, metal a high-gain one with the mids scooped, country an amp at the edge of breakup, a bright
-	/// bridge pickup and the pick dug in — the twang is the string and the pickup, not the amp.</summary>
+	/// crunch amp, metal a high-gain one with the mids scooped, country an amp at the edge of breakup and a
+	/// brighter pick and pickup than the others. Every cabinet closes near 4–5 kHz: a lead sits in
+	/// the mids, and the top of a bare string reads as twang in a mix.</summary>
 	public static readonly LeadRig[] Rigs =
 	{
 		/* ska (unused) */ default,
-		/* rock    */ new LeadRig { T60 = 6f, DampHz = 2500f, PickBright = 0.6f, Pickup = 0.14f,
-			GainBase = 6f, GainPerDrive = 3f, Bias = 0.25f, TightHz = 250f, MidHz = 800f, MidDb = 3f,
-			CabHz = 5800f, Level = 0.764f },
-		/* country */ new LeadRig { T60 = 5f, DampHz = 3500f, PickBright = 0.8f, Pickup = 0.1f,
-			GainBase = 3f, GainPerDrive = 0.4f, Bias = 0.1f, TightHz = 120f, MidHz = 2800f, MidDb = 3f,
-			CabHz = 7000f, Level = 1.026f },
-		/* metal   */ new LeadRig { T60 = 6f, DampHz = 2500f, PickBright = 0.7f, Pickup = 0.12f,
-			GainBase = 20f, GainPerDrive = 6f, Bias = 0.2f, TightHz = 300f, MidHz = 700f, MidDb = -5f,
-			CabHz = 5800f, Level = 1.1f },
-		/* punk    */ new LeadRig { T60 = 5f, DampHz = 2500f, PickBright = 0.65f, Pickup = 0.14f,
-			GainBase = 4f, GainPerDrive = 2f, Bias = 0.3f, TightHz = 200f, MidHz = 1200f, MidDb = 3f,
-			CabHz = 5800f, Level = 0.778f },
+		/* rock    */ new LeadRig { T60 = 6f, DampHz = 1800f, PickBright = 0.4f, Pickup = 0.25f,
+			GainBase = 6f, GainPerDrive = 3f, Bias = 0.25f, TightHz = 150f, MidHz = 800f, MidDb = 3f,
+			CabHz = 4200f, Level = 0.523f },
+		/* country */ new LeadRig { T60 = 5f, DampHz = 2600f, PickBright = 0.55f, Pickup = 0.16f,
+			GainBase = 3f, GainPerDrive = 0.4f, Bias = 0.1f, TightHz = 100f, MidHz = 2800f, MidDb = 3f,
+			CabHz = 5000f, Level = 0.647f },
+		/* metal   */ new LeadRig { T60 = 6f, DampHz = 1800f, PickBright = 0.45f, Pickup = 0.22f,
+			GainBase = 20f, GainPerDrive = 6f, Bias = 0.2f, TightHz = 200f, MidHz = 700f, MidDb = -5f,
+			CabHz = 4200f, Level = 0.884f },
+		/* punk    */ new LeadRig { T60 = 5f, DampHz = 1800f, PickBright = 0.45f, Pickup = 0.22f,
+			GainBase = 4f, GainPerDrive = 2f, Bias = 0.3f, TightHz = 150f, MidHz = 1200f, MidDb = 3f,
+			CabHz = 4200f, Level = 0.590f },
 		/* pop     */ new LeadRig { Synth = true },
 	};
 
 	/// <summary>The fretting hand lifting off: the string is damped this fast once the note ends.</summary>
 	public const float ReleaseSec = 0.008f;
 
-	const float PickupComb = 0.7f;
+	const float PickupComb = 0.5f;
 
 	/// <summary>A plucked string (extended Karplus–Strong): a delay line one period long whose loop
 	/// filter loses the top faster than the bottom, excited by a pick-shaped burst, read through a

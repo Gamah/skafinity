@@ -1030,7 +1030,7 @@ public sealed partial class MusicGen
 	}
 
 	const float TomTauPow = 2f;
-	const float TomShellHz = 1600f, TomShell = 0.32f;
+	const float TomShellHz = 1600f, TomShell = 0.5f;
 	const double TomShellTau = 0.065;
 	/// <summary>How long a tom rings, in time constants of its fundamental: −40 dB, under the kit.
 	/// </summary>
@@ -1039,7 +1039,7 @@ public sealed partial class MusicGen
 	const float TomClickTop = 5000f;
 	/// <summary>The toms' level, set so one stroke carries the energy the kit's balance was
 	/// measured against.</summary>
-	const float TomTrim = 0.58f;
+	const float TomTrim = 0.92f;
 
 	// ── Hats ──
 
