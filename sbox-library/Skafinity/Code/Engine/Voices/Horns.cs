@@ -50,7 +50,9 @@ public sealed partial class MusicGen
 				Vibrato = _c.MelodyVibrato,
 			};
 			ApplyVoicing( ref horn, hornVc );
-			RenderPatch( at, dur, Midi( tones[k] ), horn );
+			float blow = Math.Clamp( gain * NoteGain( gainNow ), 0f, 1f );
+			EmitHorn( at, dur, Midi( tones[k] ), horn, SectionChair( k, tones.Length ),
+				HornDynFloor + (1f - HornDynFloor) * blow );
 		}
 
 		// full block chord stab
@@ -103,6 +105,62 @@ public sealed partial class MusicGen
 			// plain stab — length varies a touch so even straight bars aren't identical
 			float lenMul = 0.45f + orn.Next() * 0.35f;
 			Stab( at, (int)(spe * lenMul), 0.22, 1f );
+		}
+	}
+
+	/// <summary>How soft the section's softest note is blown, as a share of full blowing.</summary>
+	const float HornDynFloor = 0.35f;
+
+	/// <summary>Who plays chord tone <paramref name="k"/> of <paramref name="n"/>, lowest first: the
+	/// trombone takes the bottom, the trumpet the top, saxophones fill between.</summary>
+	static HornKind SectionChair( int k, int n )
+	{
+		if ( n >= 3 && k == 0 ) return HornKind.Trombone;
+		if ( k == n - 1 && n >= 2 ) return HornKind.Trumpet;
+		return HornKind.Sax;
+	}
+
+	/// <summary>Brings the brass model to the level the section's Patch amplitudes were balanced
+	/// at (equal RMS over a song).</summary>
+	const float HornLevel = 0.639f;
+
+	/// <summary>Scales the TONE knob onto the instruments' corner frequencies: its default is the
+	/// instruments as fitted.</summary>
+	const float HornToneRef = 3200f;
+
+	/// <summary>Marks a horn's events in the pitched queue so the subtractive renderer adds nothing
+	/// audible for them (see <see cref="EmitHorn"/>).</summary>
+	const float HornMarker = 1e-30f;
+
+	// The pitched queue renders every event through RenderEvent's subtractive path. A horn note
+	// still goes through RenderPatch, which decides its takes, their timing, pan and variation and
+	// is what the score and the onset diagnostics read; its Amp is scaled down by HornMarker and
+	// its envelope cut to a few samples, so that render is inaudible, and the note itself is
+	// synthesised here, into the buffer, from the takes RenderPatch queued.
+	void EmitHorn( int at, int dur, float freq, Patch p, HornKind kind, float dyn )
+	{
+		int first = _events.Count;
+		var q = p;
+		q.Amp = p.Amp * HornMarker;
+		q.Attack = 0f; q.Decay = 0.0; q.Sustained = false;
+		RenderPatch( at, dur, freq, q );
+		if ( p.Amp <= 0f ) return;
+		float tone = _c.HornCutoff / HornToneRef;
+		for ( int e = first; e < _events.Count; e++ )
+		{
+			var ev = _events[e];
+			var n = new HornNote
+			{
+				Start = ev.Start, Dur = ev.Dur, Freq = ev.Freq,
+				Amp = ev.P.Amp / HornMarker * HornLevel, Pan = ev.P.Pan, Kind = kind, Dyn = dyn,
+				Bright = tone * ev.P.Cutoff / p.Cutoff,
+				Decay = p.Decay, PhaseSeed = ev.P.PhaseSeed,
+				Vibrato = p.Vibrato, VibDepth = p.VibDepth,
+				BendSemis = p.BendSemis, BendTime = p.BendTime, ScoopSemis = p.ScoopSemis,
+				BendUpSemis = p.BendUpSemis, BendUpStart = p.BendUpStart,
+				BendUpTime = p.BendUpTime, BendUpHold = p.BendUpHold,
+			};
+			HornSynth.Render( n, _bufL, _bufR, 0, _bufL.Length, _sr );
 		}
 	}
 }
