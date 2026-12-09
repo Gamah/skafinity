@@ -124,23 +124,25 @@ public sealed partial class MusicGen
 	/// DISTORTION knob reaches the amp through <see cref="RhythmGtrTone"/>'s drive, which is
 	/// squared into the preamp's gain, and TONE is the treble shelf.
 	///
-	/// Country is a bridge single coil through a clean open-back combo: bright, twangy, a pickup
-	/// resonance high enough to keep the pick's edge. The driven genres are humbuckers into a
-	/// closed 4x12: the box thump, a break-up dip under a presence peak, nothing above ~6 kHz.
+	/// A pickup near the bridge barely hears a low string's fundamental, so only metal's sits
+	/// there; the others sit far enough up the string to keep the chord's body. Country is a single
+	/// coil through a clean open-back combo: bright, twangy, a pickup resonance high enough to keep
+	/// the pick's edge. The driven genres are humbuckers into a closed 4x12: the box thump, a
+	/// break-up dip under a presence peak, nothing above ~6 kHz. Rock is a crunch, not high gain.
 	/// Metal cuts its lows before the clipper so the palm-muted chug stays tight rather than
 	/// farting out, scoops the mids after it, and keeps its weight in the box thump and a dark top.
 	/// Punk plays an octave up with less gain and no scoop: body and midrange, not fizz.
 	/// </summary>
 	internal static GuitarRig RhythmGtrRig( int genre ) => genre switch
 	{
-		2 => new GuitarRig   // country: Telecaster-style bridge pickup, clean combo
+		2 => new GuitarRig   // country: Telecaster-style single coil, clean combo
 		{
 			PickPos = 0.16f, PickHz = 2000f, RingT60 = 9f, RingDampHz = 20000f,
 			MuteT60 = 4f, MuteDampHz = 1500f, MutePickHz = 500f,
-			PickupPos = 0.09f, PickupHz = 3800f, PickupQ = 1.2f,
-			Gain = 0.25f, TightHz = 150f, TightDb = -2f, Bias = 0.1f, MidHz = 800f, MidDb = -1f,
-			CabLowHz = 70f, ThumpDb = 1f, DipHz = 1500f, DipDb = 0f,
-			PresenceHz = 3000f, PresenceDb = 3f, CabHighHz = 6500f, Level = 2.45f,
+			PickupPos = 0.16f, PickupHz = 3800f, PickupQ = 1.2f,
+			Gain = 0.25f, TightHz = 150f, TightDb = 0f, Bias = 0.1f, MidHz = 800f, MidDb = -1f,
+			CabLowHz = 70f, ThumpDb = 3f, DipHz = 1500f, DipDb = 0f,
+			PresenceHz = 3000f, PresenceDb = 3f, CabHighHz = 6500f, Level = 1.8f,
 		},
 		3 => new GuitarRig   // metal: high-gain humbucker, tight and scooped
 		{
@@ -155,19 +157,19 @@ public sealed partial class MusicGen
 		{
 			PickPos = 0.14f, PickHz = 1500f, RingT60 = 6f, RingDampHz = 14000f,
 			MuteT60 = 4f, MuteDampHz = 1500f, MutePickHz = 500f,
-			PickupPos = 0.12f, PickupHz = 2400f, PickupQ = 1.1f,
+			PickupPos = 0.2f, PickupHz = 2400f, PickupQ = 1.1f,
 			Gain = 0.3f, TightHz = 150f, TightDb = 0f, Bias = 0.25f, MidHz = 1000f, MidDb = 0f,
 			CabLowHz = 70f, ThumpDb = 8f, DipHz = 1300f, DipDb = -1f,
-			PresenceHz = 2800f, PresenceDb = 0f, CabHighHz = 4200f, Level = 1.14f,
+			PresenceHz = 2800f, PresenceDb = 0f, CabHighHz = 4200f, Level = 0.98f,
 		},
 		_ => new GuitarRig   // rock and ska-punk's chorus: humbucker crunch into a 4x12
 		{
 			PickPos = 0.14f, PickHz = 1500f, RingT60 = 6f, RingDampHz = 14000f,
 			MuteT60 = 4f, MuteDampHz = 1500f, MutePickHz = 500f,
-			PickupPos = 0.12f, PickupHz = 2400f, PickupQ = 1.1f,
-			Gain = 0.6f, TightHz = 250f, TightDb = -4f, Bias = 0.2f, MidHz = 700f, MidDb = 0f,
-			CabLowHz = 80f, ThumpDb = 5f, DipHz = 1300f, DipDb = -3f,
-			PresenceHz = 2800f, PresenceDb = 3f, CabHighHz = 5500f, Level = 1f,
+			PickupPos = 0.22f, PickupHz = 2400f, PickupQ = 1.1f,
+			Gain = 0.2f, TightHz = 150f, TightDb = -1f, Bias = 0.2f, MidHz = 700f, MidDb = 0f,
+			CabLowHz = 80f, ThumpDb = 6f, DipHz = 1300f, DipDb = -2f,
+			PresenceHz = 2800f, PresenceDb = 1f, CabHighHz = 4800f, Level = 1.08f,
 		},
 	};
 
