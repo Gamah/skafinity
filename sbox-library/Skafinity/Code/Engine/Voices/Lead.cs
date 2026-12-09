@@ -5,10 +5,9 @@ using static Skafinity.Osc;
 
 namespace Skafinity;
 
-// The lead line. One phrase generator served every genre — same rest chance, same leap logic,
-// same register, same "a phrase every two bars" — which made the melody the most interchangeable
-// thing in the song. There is a grammar per genre now (see LeadStyle); the VOICES below are
-// unchanged, because a trumpet is a trumpet whatever it plays.
+// The lead line: a phrase grammar per genre (see LeadStyle), and which instrument sounds it. The
+// instruments are the same whatever the grammar, because a trumpet is a trumpet whatever it plays;
+// their models are in Synth/Lead*.cs.
 //
 // Part of the MusicGen engine — see MusicGen.cs.
 
@@ -320,23 +319,12 @@ public sealed partial class MusicGen
 		return best;
 	}
 
-	/// <summary>Per-genre lead level, measured with `--levels` and re-measured after any change to
-	/// what the lead plays.
-	///
-	/// The target is +2 dB over that genre's drums, not level with them. The mix rebalance set
-	/// these against the kit while the lead was still filling the odd phrase; it carries the tune
-	/// now, and a melody that sits AT kit level is a melody a listener has to go looking for.
-	/// Every genre measured within a dB of 0 before this, so each is a straight trim to +2 —
-	/// which is also comfortably inside the suite's "the lead does not dominate" ceiling.
-	///
-	/// Re-measured when the metric accent stopped reaching pitched voices (see NoteGain), which is
-	/// a level change and an UNEVEN one: country's and ska's accent weights all sit above 1, so
-	/// their voices lost level, while rock's and pop's sit below and theirs gained. Punk's is the
-	/// one trim that is not about that change — it had been sitting at the kit's own level rather
-	/// than +2 since well before it, and a fresh measurement is what turned that up.</summary>
+	/// <summary>Per-genre lead level, measured with `--levels`. The lead carries the tune, so it
+	/// sits over the kit rather than level with it, under the suite's "the lead does not dominate"
+	/// ceiling. Each instrument model's own Level holds the model to this.</summary>
 	float LeadLevel() => _genre switch
 	{
-		0 => 1.19f,   // ska horn — the third-wave kit is brighter and louder than the one before it
+		0 => 1.19f,   // ska horn or organ
 		1 => 0.80f,   // rock
 		2 => 0.67f,   // country: one note, with the odd double-stop under it
 		3 => 1.21f,   // metal: it is supposed to be on top
@@ -344,45 +332,40 @@ public sealed partial class MusicGen
 		_ => 1.25f,   // pop: the hook IS the song
 	};
 
-	// Dispatch a lead note to the genre's lead voice: a distorted single-note guitar for rock,
-	// otherwise the ska horn (RenderLead → trumpet).
+	/// <summary>Sound one lead note on the song's lead instrument: the ska horn or organ, a lead
+	/// guitar for rock, country, metal and punk, and pop's synth lead.</summary>
 	void RenderLeadNote( int at, int dur, int midi, float amp, double decaySec, float drive, in Voicing vc )
 	{
 		amp *= LeadLevel();
-		if ( !_hornLead )
+		if ( _hornLead ) { RenderLead( at, dur, midi, amp, decaySec, vc ); return; }
+		if ( LeadString.Rigs[_genre].Synth ) { RenderSynthLead( at, dur, midi, amp, decaySec, vc ); return; }
+		EmitLead( new LeadNote
 		{
-			// Twang = a bright cutoff-envelope snap on each pick (high CutEnv, decays fast) through
-			// a resonant SVF, plus a BASE distortion under the slider so it reads as an electric
-			// guitar even at the slider minimum. The base is genre-set: rock = 3 (overdriven),
-			// metal = 4 hot (heavy), country = clean (the bite comes from the twang snap + bends,
-			// not gain). The bends (BENDINESS knob → bend-in + scoop) come in via the voicing.
-			float driveAmt = _genre switch
-			{
-				3 => 4f + MathF.Max( 1f, _c.LeadGtrDrive ),         // metal: heavy
-				2 => 0.8f + 0.3f * MathF.Max( 1f, _c.LeadGtrDrive ),// country: clean twang
-				4 => 2f + MathF.Max( 1f, _c.LeadGtrDrive ),         // punk: bright, lightly driven
-				5 => 0.6f + 0.2f * MathF.Max( 1f, _c.LeadGtrDrive ),// pop: clean synth pluck/lead
-				_ => 3f + MathF.Max( 1f, _c.LeadGtrDrive ),         // rock
-			};
-			// Country/pop get a brighter cutoff snap — country for telecaster twang, pop for a
-			// plucky synth attack.
-			float cutEnv = _genre == 2 ? 3000f : _genre == 5 ? 3500f : 2200f;
-			var gtr = new Patch
-			{
-				Osc = 1, Voices = 1, Detune = 0f, Amp = amp,
-				Attack = 0.002f, Decay = decaySec, Sustain = 0.55f, Sustained = true,
-				Cutoff = _c.LeadGtrCutoff, CutEnv = cutEnv, Reso = 0.65f,
-				Drive = driveAmt, Pan = _leadPan, Vibrato = _c.MelodyVibrato,
-			};
-			ApplyVoicing( ref gtr, vc );
-			// The lead is monophonic — a single clean take at its per-song pan (_leadPan). It is NOT
-			// double-tracked: splitting a solo line into two detuned, hard-panned, time-offset takes
-			// beats on sustained notes and overlaps adjacent pitches on runs, reading as "out of key".
-			// Double-tracking width is for the chordal/strummed voices, not the melody.
-			RenderPatch( at, dur, Midi( midi ), gtr, mono: true );
-			return;
-		}
-		RenderLead( at, dur, midi, amp, decaySec, drive, vc );
+			Model = LeadModel.Guitar, Start = at, Dur = dur, Freq = Midi( midi ), Amp = amp,
+			Pan = _leadPan, DecaySec = decaySec, Tone = _c.LeadGtrCutoff / LeadGtrToneDefault,
+			Drive = MathF.Max( 1f, _c.LeadGtrDrive ), Genre = _genre, VibRate = _c.MelodyVibrato, Vc = vc,
+		} );
+	}
+
+	/// <summary>The TONE knobs' defaults: each model is fitted at its knob's default, and the knob
+	/// scales the model's brightness by its ratio to that.</summary>
+	const float LeadGtrToneDefault = 2600f, LeadToneDefault = 3200f;
+
+	/// <summary>Pop's lead is a synth, so it stays the subtractive voice: a bright cutoff snap on
+	/// each note through a resonant filter, lightly driven.</summary>
+	void RenderSynthLead( int at, int dur, int midi, float amp, double decaySec, in Voicing vc )
+	{
+		var p = new Patch
+		{
+			Osc = 1, Voices = 1, Detune = 0f, Amp = amp,
+			Attack = 0.002f, Decay = decaySec, Sustain = 0.55f, Sustained = true,
+			Cutoff = _c.LeadGtrCutoff, CutEnv = 3500f, Reso = 0.65f,
+			Drive = 0.6f + 0.2f * MathF.Max( 1f, _c.LeadGtrDrive ), Pan = _leadPan, Vibrato = _c.MelodyVibrato,
+		};
+		ApplyVoicing( ref p, vc );
+		// One take at the song's lead pan: doubling a solo line into two detuned takes beats on
+		// held notes and smears pitch on runs. Width is for the chordal voices.
+		RenderPatch( at, dur, Midi( midi ), p, mono: true );
 	}
 
 	// Which voice takes the ska lead — a weighted draw, or the config's override. The draw is
@@ -403,53 +386,35 @@ public sealed partial class MusicGen
 		return Instrument.Trombone;
 	}
 
-	void RenderLead( int at, int dur, int midi, float amp, double decaySec, float drive, in Voicing vc )
+	/// <summary>The ska lead: trumpet, sax, trombone (an octave under the line) or organ.</summary>
+	void RenderLead( int at, int dur, int midi, float amp, double decaySec, in Voicing vc )
 	{
-		Patch p; int m = midi;
-		switch ( _lead )
+		var model = _lead switch
 		{
-			case Instrument.Trumpet:
-				p = new Patch
-				{
-					Osc = 1, Voices = 3, Detune = _c.Detune * 0.7f, Amp = amp,
-					Attack = 0.01f, Decay = decaySec, Sustain = 0.7f, Sustained = true,
-					Cutoff = _c.LeadCutoff, CutEnv = 1800f, Reso = 1.0f, Drive = drive,
-					Pan = _leadPan, Vibrato = _c.MelodyVibrato,
-				};
-				break;
-			case Instrument.Trombone:
-				m = midi - 12;
-				p = new Patch
-				{
-					Osc = 1, Voices = 3, Detune = _c.Detune * 0.7f, Amp = amp * 1.1f,
-					Attack = 0.02f, Decay = decaySec, Sustain = 0.7f, Sustained = true,
-					Cutoff = _c.LeadCutoff * 0.7f, CutEnv = 900f, Reso = 1.0f, Drive = MathF.Max( 1f, drive * 0.8f ),
-					Pan = _leadPan, Vibrato = _c.MelodyVibrato * 0.7f,
-				};
-				break;
-			case Instrument.Sax:
-				p = new Patch
-				{
-					Osc = 3, Voices = 2, Detune = _c.Detune * 0.5f, Amp = amp * 1.15f,
-					Attack = 0.014f, Decay = decaySec, Sustain = 0.75f, Sustained = true,
-					Cutoff = _c.LeadCutoff, CutEnv = 1400f, Reso = 0.7f, Drive = MathF.Max( 1.2f, drive ),
-					Pan = _leadPan, Vibrato = _c.MelodyVibrato, Breath = 0.03f,
-				};
-				break;
-			default: // Organ
-				p = new Patch
-				{
-					Osc = 0, Voices = 3, Detune = _c.Detune * 0.6f, Amp = amp,
-					Attack = 0.006f, Decay = decaySec * 1.5, Sustain = 0.9f, Sustained = true,
-					Cutoff = 2600f, CutEnv = 0f, Reso = 1.0f, Drive = 1.15f,
-					Pan = _leadPan, Vibrato = _c.MelodyVibrato * 0.9f,
-				};
-				break;
-		}
-		ApplyVoicing( ref p, vc );
-		// Single clean take at _leadPan — the ska horn/organ lead is monophonic, so it is not
-		// double-tracked (see the guitar-lead note in RenderLeadNote: doubling a solo line smears
-		// pitch). Only chordal/strummed voices get the width.
-		RenderPatch( at, dur, Midi( m ), p, mono: true );
+			Instrument.Trumpet => LeadModel.Trumpet,
+			Instrument.Sax => LeadModel.Sax,
+			Instrument.Trombone => LeadModel.Trombone,
+			_ => LeadModel.Organ,
+		};
+		EmitLead( new LeadNote
+		{
+			Model = model, Start = at, Dur = dur, Freq = Midi( model == LeadModel.Trombone ? midi - 12 : midi ),
+			Amp = amp, Pan = _leadPan, DecaySec = decaySec, Tone = _c.LeadCutoff / LeadToneDefault,
+			VibRate = model == LeadModel.Trombone ? _c.MelodyVibrato * 0.7f : _c.MelodyVibrato, Vc = vc,
+		} );
+	}
+
+	/// <summary>Synthesise a modelled lead note straight into the song's buffers, as the kit is.
+	///
+	/// The pitched-note queue (<see cref="NoteEvent"/>) carries a subtractive <see cref="Patch"/>
+	/// and nothing else, so the note is rendered here, during the plan, rather than in a
+	/// <see cref="RenderPitchedRange"/> window. A zero-length event with the note's start, pitch and
+	/// level still goes on the queue, because the score, the onset and the grid diagnostics read
+	/// the lead's notes off it; at zero length the window renderer writes nothing for it.</summary>
+	void EmitLead( in LeadNote n )
+	{
+		if ( n.Start < 0 || n.Dur <= 0 ) return;
+		_events.Add( new NoteEvent { Start = n.Start, Dur = 0, Freq = n.Freq, P = new Patch { Amp = n.Amp, Voices = 1 } } );
+		LeadSynth.Render( n, _bufL, _bufR, 0, _bufL.Length, _sr );
 	}
 }
