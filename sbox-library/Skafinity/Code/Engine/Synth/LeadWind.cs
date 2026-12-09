@@ -35,15 +35,15 @@ static class LeadWind
 		// Trumpet: flat to the bell's corner, then a steep fall; the top lags the body by tens of ms.
 		new WindTone { Attack = 0.022f, Sustain = 0.72f, Release = 0.025f, FcLo = 500f, FcHi = 2100f,
 			Slope = 12.5f, LowCut = 380f, LowSlope = 6f, BrightTau = 0.045f, Breath = 0.006f,
-			OnsetCents = 25f, Level = 0.627f },
+			OnsetCents = 25f, Level = 0.498f },
 		// Sax: a conical bore and a beating reed, so a long shallow tail of upper partials and air.
 		new WindTone { Attack = 0.016f, Sustain = 0.75f, Release = 0.02f, FcLo = 800f, FcHi = 2270f,
 			SlopeOct = 22f, LowCut = 300f, LowSlope = 6f, BrightTau = 0.025f, Breath = 0.02f,
-			OnsetCents = 15f, Level = 0.934f },
+			OnsetCents = 15f, Level = 0.742f },
 		// Trombone: the trumpet's law an octave down, with a lower, steeper corner.
 		new WindTone { Attack = 0.035f, Sustain = 0.72f, Release = 0.03f, FcLo = 300f, FcHi = 1130f,
 			Slope = 28f, LowCut = 450f, LowSlope = 6f, BrightTau = 0.06f, Breath = 0.005f,
-			OnsetCents = 30f, Level = 0.755f },
+			OnsetCents = 30f, Level = 0.600f },
 	};
 
 	/// <summary>Harmonics are re-levelled every this many samples and ramped in between.</summary>
