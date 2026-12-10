@@ -124,11 +124,16 @@ check('a default config was obtained to render with', cfg.length > 0, `${cfg.len
 // Boot + render. A cold .NET-wasm boot plus a ~75 s song takes a few seconds under node.
 const t0 = Date.now();
 deliver({ type: 'gen', id: 1, n: 0, mySeq: 0, seed: 'rotaliate:0', cfg });
+// The worker posts `progress` while it renders; the answer is the `song` or `error` after them.
 const song = await new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error('timed out waiting for the worker')), 180000);
   const poll = setInterval(() => {
-    if (!outbox.length) return;
-    clearInterval(poll); clearTimeout(timer); resolve(outbox.shift());
+    while (outbox.length) {
+      const msg = outbox.shift();
+      if (msg.type === 'progress') continue;
+      clearInterval(poll); clearTimeout(timer); resolve(msg);
+      return;
+    }
   }, 50);
 });
 
