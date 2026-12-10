@@ -5237,9 +5237,9 @@ var _sinf = Module['_sinf'] = (a0) => (_sinf = Module['_sinf'] = wasmExports['si
 var _powf = Module['_powf'] = (a0, a1) => (_powf = Module['_powf'] = wasmExports['powf'])(a0, a1);
 var _sin = Module['_sin'] = (a0) => (_sin = Module['_sin'] = wasmExports['sin'])(a0);
 var _expf = Module['_expf'] = (a0) => (_expf = Module['_expf'] = wasmExports['expf'])(a0);
+var _cos = Module['_cos'] = (a0) => (_cos = Module['_cos'] = wasmExports['cos'])(a0);
 var _cosf = Module['_cosf'] = (a0) => (_cosf = Module['_cosf'] = wasmExports['cosf'])(a0);
 var _pow = Module['_pow'] = (a0, a1) => (_pow = Module['_pow'] = wasmExports['pow'])(a0, a1);
-var _cos = Module['_cos'] = (a0) => (_cos = Module['_cos'] = wasmExports['cos'])(a0);
 var _log2f = Module['_log2f'] = (a0) => (_log2f = Module['_log2f'] = wasmExports['log2f'])(a0);
 var _log2 = Module['_log2'] = (a0) => (_log2 = Module['_log2'] = wasmExports['log2'])(a0);
 var _mono_aot_Skafinity_Wasm_get_method = Module['_mono_aot_Skafinity_Wasm_get_method'] = (a0) => (_mono_aot_Skafinity_Wasm_get_method = Module['_mono_aot_Skafinity_Wasm_get_method'] = wasmExports['mono_aot_Skafinity_Wasm_get_method'])(a0);
