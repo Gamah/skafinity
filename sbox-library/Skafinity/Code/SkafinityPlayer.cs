@@ -34,8 +34,9 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 	[Property, Group( "Music" ), Range( 0f, 2f )] public float Volume { get; set; } = 0.7f;
 	/// <summary>Regenerate automatically a moment after any generator knob changes (editor tuning).</summary>
 	[Property, Group( "Music" )] public bool LiveReload { get; set; } = true;
-	/// <summary>Optional mixer name to route the music to (e.g. "Music"). Empty = default mixer.</summary>
-	[Property, Group( "Music" )] public string MixerName { get; set; } = "";
+	/// <summary>Mixer the music plays on. The engine's "Music" mixer is the one the sound options'
+	/// music slider drives; a name that finds no mixer, or empty, is the default mixer.</summary>
+	[Property, Group( "Music" )] public string MixerName { get; set; } = "Music";
 	/// <summary>Begin playing automatically in <see cref="OnStart"/>. Off = call <see cref="StartSequence"/> yourself.</summary>
 	[Property, Group( "Music" )] public bool AutoPlay { get; set; } = true;
 	/// <summary>Roll a fresh GENRE for each new song, the way a seed with no genre part does. Off =
@@ -513,18 +514,20 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 		}
 	}
 
-	/// <summary>Make the stream play as flat 2D (SpacialBlend=0, parented to the camera with
-	/// FollowParent so the listener can't pan/attenuate it). Optionally routes to a named mixer.</summary>
+	/// <summary>Play the stream as the engine's own music does (<c>Game.Music</c>) and its UI sounds
+	/// do: heard at the listener rather than placed in the world, so no distance falloff, air
+	/// absorption, occlusion, room reverb or binaural pass touches it, whichever mixer it is on. A
+	/// world sound on the Game mixer gets all of those, and they take the level down by more than
+	/// any knob here.</summary>
 	void ConfigureFlat()
 	{
 		if ( _handle == null || _flatConfigured ) return;
+		_handle.ListenLocal = true;
 		_handle.SpacialBlend = 0f;
-		var camGo = Scene?.Camera?.GameObject;
-		if ( camGo.IsValid() )
-		{
-			_handle.Parent = camGo;
-			_handle.FollowParent = true;
-		}
+		_handle.DistanceAttenuation = false;
+		_handle.AirAbsorption = false;
+		_handle.OcclusionEnabled = false;
+		_handle.ReverbEnabled = false;
 		if ( !string.IsNullOrEmpty( MixerName ) )
 		{
 			var mixer = Sandbox.Audio.Mixer.FindMixerByName( MixerName );

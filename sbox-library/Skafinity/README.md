@@ -38,8 +38,9 @@ The player, the board and the theme are in the `Skafinity` namespace; the board'
 
 ## The player
 
-Add a **`SkafinityPlayer`** to a GameObject; with `AutoPlay` on it starts by itself. Set
-`MixerName` (e.g. `"Music"`) to play on a mixer channel; empty is the default mixer.
+Add a **`SkafinityPlayer`** to a GameObject; with `AutoPlay` on it starts by itself. It
+plays on the `"Music"` mixer, heard at the listener as the engine's own music is; set `MixerName`
+for another, and empty is the default mixer.
 
 ```csharp
 var music = gameObject.Components.Get<SkafinityPlayer>();
