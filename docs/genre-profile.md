@@ -333,6 +333,12 @@ knob instead, put it in a genre grid / `GlobalFields` (see above), not here.
 is short, high and continuous, a ride rings. **When a voice is built as a variant of another one,
 it inherits that one's bus by accident rather than by decision** — give it its own.
 
+**`MasterLoudness` is the output level, set after everything else.** The master brings every song
+to it (gated RMS, dBFS) and a lookahead limiter holds the peaks under `MasterPeak` (`Limiter.cs`),
+so the level a listener hears does not depend on how spiky the song is. Raising it is louder and
+more limited; this is the knob to turn when the music sits too quiet or too loud against other
+audio on the same device.
+
 **`GenreMix` is the one that is not a level.** Each genre carries its own mix profile
 (`GenreProfile.Mix`: reverb, width, and low/mid/high trims — metal dry and mid-scooped, pop wide
 and bright, country dry and centred), and `GenreMix` says how far that profile is taken: 1 = as

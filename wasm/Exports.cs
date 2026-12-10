@@ -299,7 +299,7 @@ public partial class Engine
 // a vibe edit made on one side is fully preserved across the boundary.
 static class Cfg
 {
-	public const int Size = 94;
+	public const int Size = 95;
 
 	public static double[] To( MusicGen.Config c ) => new double[]
 	{
@@ -332,6 +332,7 @@ static class Cfg
 		c.GenreMix,
 		// each voice's reverb send (the ROOM knobs)
 		c.DrumRoom, c.SkankRoom, c.OrganRoom, c.MelodyRoom, c.HornRoom, c.KeysRoom, c.RhythmGtrRoom, c.LeadGtrRoom,
+		c.MasterLoudness,
 	};
 
 	public static MusicGen.Config From( double[] a )
@@ -364,6 +365,7 @@ static class Cfg
 		c.GenreMix = (float)a[i++];
 		c.DrumRoom = (float)a[i++]; c.SkankRoom = (float)a[i++]; c.OrganRoom = (float)a[i++]; c.MelodyRoom = (float)a[i++];
 		c.HornRoom = (float)a[i++]; c.KeysRoom = (float)a[i++]; c.RhythmGtrRoom = (float)a[i++]; c.LeadGtrRoom = (float)a[i++];
+		c.MasterLoudness = (float)a[i++];
 		return c;
 	}
 }

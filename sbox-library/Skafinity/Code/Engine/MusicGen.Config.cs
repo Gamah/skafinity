@@ -95,6 +95,9 @@ public sealed partial class MusicGen
 		public float HornDrive = 1.4f;
 		public float MasterDrive = 1.1f;
 		public float MasterPeak = 0.95f;
+		// The song's loudness after the master, as gated RMS in dBFS (Limiter.cs). Every song is
+		// brought to it, so one played after a video or a game's own sounds is not far quieter.
+		public float MasterLoudness = -10f;
 
 		// The house scale over every voice's reverb send (Master.cs). 1 = as designed, 0 = dry.
 		public float MasterReverb = 1.0f;

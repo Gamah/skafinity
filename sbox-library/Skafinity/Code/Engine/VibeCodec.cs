@@ -190,6 +190,8 @@ public static class VibeCodec
 	public static readonly Field[] AdvancedFields =
 	{
 		F( "KitPresence", 0f, 4f, false, c => c.KitPresence, ( c, v ) => c.KitPresence = v, null, 0 ),
+		// The master's loudness target, dBFS gated RMS (Limiter.cs). Up is louder and more limited.
+		F( "MasterLoudness", -24f, -6f, false, c => c.MasterLoudness, ( c, v ) => c.MasterLoudness = v, null, 0 ),
 		// The stereo image, and the house's scale over every voice's reverb send (each voice's own
 		// amount is its ROOM knob). 1 = as designed.
 		F( "PanAmount", 0f, 1f, false, c => c.PanAmount, ( c, v ) => c.PanAmount = v, null, 0 ),

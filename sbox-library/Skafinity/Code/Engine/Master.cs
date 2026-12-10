@@ -3,18 +3,18 @@ using System.Collections.Generic;
 
 namespace Skafinity;
 
-// Master bus: the room returns into the mix, then soft-clip and normalize. Each voice's send
+// Master bus: the room returns into the mix, then soft-clip, loudness and limiting. Each voice's send
 // level is here too.
 //
 // Part of the MusicGen engine — see MusicGen.cs.
 
 public sealed partial class MusicGen
 {
-	// Master: gentle soft-clip + normalize. The mix peak is first normalized to 1.0
-	// BEFORE the soft-clipper so it always has headroom — otherwise a hot sustained
-	// bed (all voices flat at 1.0) saturated the tanh and swallowed the drum
-	// transients (kick/snare washed out). MasterDrive now sets how hard a
-	// peak-normalized signal hits the clipper, so the dynamics stay intact.
+	// Master: gentle soft-clip, then loudness and limiting. The mix peak is normalized to 1.0
+	// BEFORE the soft-clipper so it always has headroom: a hot sustained bed (all voices flat at
+	// 1.0) would otherwise saturate the tanh and swallow the drum transients. MasterDrive sets
+	// how hard a peak-normalized signal hits the clipper. The Limiter then brings the song to
+	// MasterLoudness under a MasterPeak ceiling, so the gain returned is 1.
 	// Call only after every RenderPitchedRange window has completed.
 	float Master()
 	{
@@ -34,13 +34,8 @@ public sealed partial class MusicGen
 			_bufR[i] = (float)Math.Tanh( _bufR[i] * pre );
 		}
 
-		float peak = 0f;
-		for ( int i = 0; i < total; i++ )
-		{
-			float a = Math.Max( MathF.Abs( _bufL[i] ), MathF.Abs( _bufR[i] ) );
-			if ( a > peak ) peak = a;
-		}
-		return peak > 0.0001f ? _c.MasterPeak / peak : 1f;
+		Limiter.Process( _bufL, _bufR, _sr, _c.MasterLoudness, _c.MasterPeak );
+		return 1f;
 	}
 
 	/// <summary>The room's return level into the mix.</summary>
