@@ -223,7 +223,7 @@ public sealed class SkafinityMusicPanel : PanelComponent, Component.DontExecuteO
 			Look.FsBody, () => SkafinityTheme.AccentColor, collapse: true ) );
 
 		row.AddChild( Label( () => SkafinityBoard.Copy.Volume, Look.FsBody, () => SkafinityTheme.TextDim ) );
-		row.AddChild( new PaintSlider( () => Player?.Volume ?? 1f, SetVolume ) { Max = 1.5f, Step = 0.01f, FixedWidth = 120f } );
+		row.AddChild( new PaintSlider( () => Player?.Volume ?? 1f, SetVolume ) { Max = VolumeMax, Step = 0.01f, FixedWidth = 120f } );
 		col.AddChild( row );
 
 		// The seek bar. The whole song is already in memory, so a scrub is a stream restart on PCM we
@@ -488,6 +488,8 @@ public sealed class SkafinityMusicPanel : PanelComponent, Component.DontExecuteO
 
 	void TogglePlay() { Player?.TogglePlay(); _msg = null; }
 	void Step( int d ) { Player?.StepN( d ); _msg = null; }
+	// Unity gain (0 dB) sits three quarters along the bar, leaving the last quarter as boost.
+	const float VolumeMax = 4f / 3f;
 	void SetVolume( float v ) { if ( Player != null ) Player.Volume = v; }
 
 	void PlayTyped()
