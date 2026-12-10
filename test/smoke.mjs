@@ -153,7 +153,7 @@ check('VibeDisplay renders a value', E.VibeDisplay(cfg2, knob).length > 0, E.Vib
 // runaway guard rather than a description: a form is 32-112 bars and the slowest genre's band
 // bottoms out around 95 bpm, which is ~4.5 minutes at 44.1 kHz. What it still catches is a form
 // that lost its bounds or a time base that lost its tempo — not a particular song length.
-const frames = E.GenerateSong('gamah:0', cfg);
+const frames = E.GenerateSong('gamah:0', cfg, true);
 check('GenerateSong returns a sane frame count', frames > 1_000_000 && frames < 13_000_000, `${frames}`);
 check('a render reports its progress, rising to 1',
   progress.length > 5 && progress.every((f, i) => i === 0 || f >= progress[i - 1]) && progress.at(-1) === 1,
@@ -168,7 +168,7 @@ check('audio is non-silent', nonzero > frames / 10, `${nonzero} loud frames`);
 check('audio peak is normalized (<=1)', peak > 0.5 && peak <= 1.001, `${peak.toFixed(3)}`);
 
 // determinism: same seed → identical first samples
-E.GenerateSong('gamah:0', cfg);
+E.GenerateSong('gamah:0', cfg, true);
 const L2 = floatChannel(0);
 let same = true;
 for (let i = 0; i < 2000; i++) if (L2[i] !== L[i]) { same = false; break; }

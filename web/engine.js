@@ -33,7 +33,7 @@ function makeMod(E) {
     generateSong(seed, cfg, onProgress) {
       _onProgress = onProgress || (() => {});
       let frames;
-      try { frames = E.GenerateSong(seed, asArray(cfg)); } finally { _onProgress = () => {}; }
+      try { frames = E.GenerateSong(seed, asArray(cfg), !!onProgress); } finally { _onProgress = () => {}; }
       return { sampleRate: E.SampleRate(), frames, left: copyChannel(E, 0), right: copyChannel(E, 1) };
     },
 

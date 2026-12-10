@@ -33,9 +33,12 @@ public partial class Engine
 	// Render one full loop for `seed`. Returns the frame count; the channel data is pulled
 	// separately via ChannelBytes (kept off the return path because it's multi-MB).
 	[JSExport]
-	internal static int GenerateSong( string seed, [JSMarshalAs<JSType.Array<JSType.Number>>] double[] cfg )
+	// `progress` is the caller saying it registered skafinity.progress: a call into an import nobody
+	// registered is a failed assert that exits the runtime, so the engine only reports when asked.
+	internal static int GenerateSong( string seed, [JSMarshalAs<JSType.Array<JSType.Number>>] double[] cfg,
+		bool progress )
 	{
-		short[] s = MusicGen.GenerateSamples( seed, Cfg.From( cfg ), out int sr, Progress );
+		short[] s = MusicGen.GenerateSamples( seed, Cfg.From( cfg ), out int sr, progress ? Progress : null );
 		int frames = s.Length / MusicGen.Channels;
 		_left = new float[frames];
 		_right = new float[frames];
