@@ -400,6 +400,10 @@ public sealed partial class MusicGen
 			Instrument.Trombone => LeadModel.Trombone,
 			_ => LeadModel.Organ,
 		};
+		// Each wind starts where it speaks when the trumpet does, as a player places a note by
+		// when it sounds rather than when the breath starts.
+		if ( model != LeadModel.Organ )
+			at += (int)((LeadWind.Speak( LeadModel.Trumpet ) - LeadWind.Speak( model )) * _sr);
 		EmitLead( new LeadNote
 		{
 			Model = model, Start = at, Dur = dur, Freq = Midi( model == LeadModel.Trombone ? midi - 12 : midi ),

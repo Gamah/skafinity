@@ -49,6 +49,10 @@ static class LeadWind
 			OnsetCents = 18f, Level = 1.066f },
 	};
 
+	/// <summary>How long after its start a note SPEAKS, s: its rise plus the spectrum's lag behind
+	/// it. A wind that speaks sooner is heard ahead of one that speaks later from the same start.</summary>
+	public static float Speak( LeadModel m ) => Tones[(int)m].Attack + Tones[(int)m].BrightTau;
+
 	/// <summary>Harmonics are re-levelled every this many samples and ramped in between.</summary>
 	const int Block = 32;
 	const int MaxHarm = 48;
