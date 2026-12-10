@@ -80,10 +80,9 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 	/// songs while it is also drawing frames, and the synthesis cost is linear in this. It is the
 	/// one place this player is meant to disagree with <see cref="MusicGen.Config"/>.</summary>
 	[Property, Group( "Output" ), Range( 8000, 48000 )] public int SampleRate { get; set; } = 32000;
-	/// <summary>Songs rendered at once, each whole on one worker, as the web's worker pool does.
-	/// The workers are s&amp;box's own pool, which the game shares, so this is what the music may
-	/// take of it. The song wanted next is started even when they are all busy.</summary>
-	[Property, Group( "Output" ), Range( 1, 8 )] public int RenderThreads { get; set; } = 3;
+	/// <summary>Windows each song's instruments are split into, each its own job on s&amp;box's
+	/// worker pool. More finishes a song sooner on more cores; every job is shorter either way.</summary>
+	[Property, Group( "Output" ), Range( 1, 16 )] public int RenderThreads { get; set; } = 8;
 
 	// ── Crossfade / scheduling ──
 	/// <summary>Crossfade window between songs, seconds. The two songs are only both-audible for
@@ -219,15 +218,15 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 	readonly System.Collections.Generic.Dictionary<int, string> _ledger = new();
 	readonly System.Collections.Generic.Dictionary<int, int> _genreLedger = new();
 	readonly System.Collections.Generic.Dictionary<int, short[]> _pcm = new();
-	// Every render on a worker, abandoned ones included: a worker cannot be stopped, so a render
-	// that a hard restart abandoned still holds its worker until it lands, and is counted against
-	// RenderThreads until then. A position is CLAIMED while a render of this epoch is in flight
+	// Every render in flight, abandoned ones included: a job on a worker cannot be stopped, so a
+	// render that a hard restart abandoned runs until it lands, and the look-ahead waits for it
+	// rather than piling more onto the pool. The song wanted next never waits. A position is CLAIMED while a render of this epoch is in flight
 	// for it, so it is never rendered twice.
 	readonly System.Collections.Generic.List<Job> _jobs = new();
 	sealed class Job
 	{
 		public int Pos, Epoch;
-		public float Progress;          // written by the worker through the engine's callback
+		public float Progress;
 		public Task<short[]> Task;
 	}
 	int _pos;                  // timeline position of the AUDIBLE song (see _scheduled)
@@ -724,10 +723,9 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 		return h.ToHashCode();
 	}
 
-	// ── The render pool, as the web's (docs/playback.md) ──
-	// A render is one whole song on one worker, through the engine's single-threaded entry point,
-	// with its progress reported per bar. While nothing is audible the song wanted is the only
-	// work started, so it has the machine to itself; the look-ahead starts once it plays. A render
+	// ── Rendering, scheduled as the web's (docs/playback.md) ──
+	// While nothing is audible the song wanted is the only work started, so it has the machine to
+	// itself; the look-ahead starts once it plays, one song at a time, nearest first. A render
 	// that lands after it was due starts when it lands. A soft restart (seek, pause, resume) keeps
 	// every render in flight; only StartSequence abandons them.
 	void Pump()
@@ -739,13 +737,13 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 			else if ( JobFor( _pos ) == null ) Dispatch( _pos );
 			return;
 		}
-		int busy = _jobs.Count;
-		int cap = Math.Clamp( RenderThreads, 1, 8 );
-		for ( int p = _pos + 1; p <= _pos + ForwardWindow && busy < cap; p++ )
+		// One song at a time, nearest first: each is already spread across the workers.
+		if ( _jobs.Count > 0 ) return;
+		for ( int p = _pos + 1; p <= _pos + ForwardWindow; p++ )
 		{
 			if ( _pcm.ContainsKey( p ) || JobFor( p ) != null ) continue;
 			Dispatch( p );
-			busy++;
+			return;
 		}
 	}
 
@@ -771,10 +769,29 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 		int sr = 0;
 		try
 		{
-			await GameTask.RunInThreadAsync( () =>
+			// The plan on one worker, the instruments split across RenderThreads windows, then the
+			// master on one worker. Each piece is a fraction of a second, so a song spreads across
+			// the pool and no worker is held for a whole song.
+			MusicGen g = null;
+			await GameTask.RunInThreadAsync( () => { g = MusicGen.BeginPlan( seed, cfg ); } );
+			job.Progress = PlanDone;
+			int total = g.TotalSamples;
+			int k = Math.Clamp( RenderThreads, 1, 16 );
+			var windows = new System.Collections.Generic.List<Task>( k );
+			for ( int i = 0; i < k; i++ )
 			{
-				pcm = MusicGen.GenerateSamples( seed, cfg, out sr, f => job.Progress = (float)f );
-			} );
+				int from = (int)((long)total * i / k), to = (int)((long)total * (i + 1) / k);
+				windows.Add( GameTask.RunInThreadAsync( () => g.RenderPitchedRange( from, to ) ) );
+			}
+			for ( int done = 1; windows.Count > 0; done++ )
+			{
+				var finished = await Task.WhenAny( windows );
+				windows.Remove( finished );
+				await finished;   // rethrows a window's failure
+				job.Progress = PlanDone + (WindowsDone - PlanDone) * done / k;
+			}
+			await GameTask.RunInThreadAsync( () => { pcm = g.FinishStereo(); } );
+			sr = g.SampleRate;
 		}
 		catch ( TaskCanceledException ) { pcm = null; }   // the scene went away under it
 		catch ( Exception e ) { Log.Warning( $"SkafinityPlayer: render failed: {e.Message}" ); pcm = null; }
@@ -788,6 +805,9 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 		}
 		return pcm;
 	}
+
+	// Where the bar stands after the plan and after the windows; the master is the rest.
+	const float PlanDone = 0.15f, WindowsDone = 0.75f;
 
 	// The forward look-ahead window we keep pre-rendered: AheadCount songs, but never beyond the PCM
 	// cache radius (anything past it would just be pruned).

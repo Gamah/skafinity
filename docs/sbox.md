@@ -68,14 +68,16 @@ are not.
 `SkafinityPlayer.cs` is the s&box playback driver: `SoundStream`, the infinite `tag:n` timeline,
 look-ahead and crossfade. Its web counterpart is `web/player.js`.
 
-**It schedules renders as the web does** (`docs/playback.md`): one whole song per worker through
-`GenerateSamples`, at most `RenderThreads` at once, the song wanted next started alone while
-nothing is audible, a soft restart keeping renders in flight, and a song that lands late starting
-when it lands. The workers are s&box's own pool (`ProcessorCount − 2` threads, shared with the
-game) [SOURCE: `Sandbox.Engine/Systems/Threads/WorkerThread.cs`, read 2026-12-10]; the whitelist
-has no `Task.Run` or `Thread`, so there is no other way off the main thread. A worker cannot be
-stopped, so an abandoned render holds its worker until it lands. A render runs for seconds without
-yielding, and the worker context logs a warning for any task that goes past 1000 ms.
+**It schedules renders as the web does** (`docs/playback.md`): the song wanted next started alone
+while nothing is audible, a soft restart keeping renders in flight, and a song that lands late
+starting when it lands. It renders them differently: one song at a time, nearest first, as the
+plan, then `RenderThreads` windows of `RenderPitchedRange`, then `FinishStereo`, each its own job.
+The workers are s&box's own pool (`ProcessorCount − 2` threads, shared with the game) [SOURCE:
+`Sandbox.Engine/Systems/Threads/WorkerThread.cs`, read 2026-12-10], and the whitelist has no
+`Task.Run` or `Thread`, so there is no other way off the main thread. Short jobs matter there: the
+worker context logs a warning for a job past 1000 ms, and a hotload or shutdown waits up to a second
+for the workers to stop before going ahead without them. A job cannot be stopped, so an abandoned
+render runs until it lands.
 
 `UI/SkafinityMusicPanel.cs` is an optional drop-in `PanelComponent` that finds a `SkafinityPlayer`
 and draws the whole transport as in-game UI. It is drawn against `<skafinity-player>` as its design,
