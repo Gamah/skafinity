@@ -2580,9 +2580,8 @@ static class Program
 	{
 		("DRUMS",    c => c.DrumVol = 1f),
 		("BASS",     c => c.BassVol = 1f),
-		// Ska's comp is one or the other per song, so each is measured with the comp forced to it.
-		("SKANK",    c => { c.SkankVol = 1f; c.OrganBubbleChance = 0f; }),
-		("ORGAN",    c => { c.OrganVol = 1f; c.OrganBubbleChance = 1f; }),
+		("SKANK",    c => c.SkankVol = 1f),
+		("ORGAN",    c => c.OrganVol = 1f),
 		("HORN LEAD",c => c.MelodyVol = 1f),
 		("HORNS",    c => c.HornVol = 1f),
 		("KEYS",     c => c.KeysVol = 1f),
@@ -2912,6 +2911,10 @@ static class Program
 				cfg.DrumVol = cfg.BassVol = cfg.SkankVol = cfg.OrganVol = cfg.MelodyVol =
 					cfg.HornVol = cfg.KeysVol = cfg.RhythmGtrVol = cfg.LeadGtrVol = 0f;
 				solo( cfg );
+				// Ska's comp is the skank or the organ per song, so each is measured with the comp
+				// forced to it; the other diagnostics read the song as it is.
+				if ( name == "SKANK" ) cfg.OrganBubbleChance = 0f;
+				if ( name == "ORGAN" ) cfg.OrganBubbleChance = 1f;
 				var g2 = MusicGen.BeginPlan( $"levels:{g}", cfg );
 				g2.RenderPitchedRange( 0, g2.TotalSamples );
 				var (peak, rms) = g2.RawLevels();

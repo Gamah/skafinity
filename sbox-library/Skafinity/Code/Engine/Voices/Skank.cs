@@ -31,20 +31,15 @@ public sealed partial class MusicGen
 
 	/// <summary>What the comp plays around each hit of the song's own figure, drawn per song
 	/// (<c>_compShape</c>) whichever instrument has it: (offset and length in sixteenths, velocity),
-	/// a length of 0 being the CHOP knob's. Every shape plays the offbeat itself: without it, the
-	/// sixteenths around it read as displaced rather than as ska. Loud, hemiola and ornament bars
-	/// play their hits as plain chops.</summary>
+	/// a length of 0 being the CHOP knob's. Every shape plays the offbeat, and anything it adds comes
+	/// after it, on the way back up: a chord a sixteenth before the chop is a flam, and chords on
+	/// the sixteenths either side of it fill the beat rather than leaving the offbeat to stand out.
+	/// Loud, hemiola and ornament bars play their hits as plain chops.</summary>
 	static readonly (int At, float Len, float Vel)[][] CompShapes =
 	{
 		new[] { (0, 0f, 1f) },                                        // the chop
-		new[] { (-1, 0.8f, 0.6f), (0, 0.8f, 1f), (1, 0.8f, 0.6f) },   // the bubble, "a-chk-a"
 		new[] { (0, 0.8f, 1f), (1, 0.8f, 0.7f) },                     // the chop and its echo, "chk-a"
 	};
-
-	/// <summary>The shapes each instrument draws from. A guitar's second stroke comes after the chop,
-	/// on the way back up; a full chord struck before it is a flam, not a skank, so the bubble's
-	/// lead-in is the organ's alone.</summary>
-	internal static readonly int[] SkankShapes = { 0, 2 }, OrganShapes = { 0, 1, 2 };
 
 	void RenderSkankBar( List<Hit> hits, int chord, Rng exprRng, bool plain )
 	{
