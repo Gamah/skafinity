@@ -108,7 +108,10 @@ public sealed partial class MusicGen
 					// buys — a bend here would be the one knob in the toy whose label describes a
 					// different gesture from the one it performs.
 					5 => new Expression( 0.30f, knob, 0.10f, knob ),
-					// Rock, punk, and ska when its lead is a guitar. Pop is NOT here — it has its
+					// Punk plays straight through its line: half rock's bends and no scoop, which is a
+					// horn's gesture rather than a pick's.
+					4 => new Expression( 0.30f, knob * 0.5f, 0.10f, 0f, bend: knob * 0.4f, bendDepth: 2f ),
+					// Rock, and ska when its lead is a guitar. Pop is NOT here — it has its
 					// own case above, because reaching this default by elimination is how a synth
 					// came to bend a string.
 					_ => new Expression( 0.30f, knob, 0.10f, knob, bend: knob * 0.8f, bendDepth: 2f ),
@@ -122,6 +125,11 @@ public sealed partial class MusicGen
 	/// the hand has finished moving, so a rolled bend is simply not applied — it is not a shorter
 	/// bend, because the gesture does not scale.</summary>
 	const float BendMinSeconds = 0.30f;
+
+	/// <summary>The same test for the gestures INTO a note (a glide, a lean up, a scoop), which take
+	/// 90 to 160 ms: under this the gesture is the whole note and its pitch never settles. 0, "the
+	/// caller does not know", lets them through.</summary>
+	const float AttackMinSeconds = 0.25f;
 
 	/// <summary>Where a bend sits inside its note, in seconds: past the attack, up over a beat of
 	/// the hand, and — when it is released rather than held — a moment at pitch before it comes
@@ -175,6 +183,9 @@ public sealed partial class MusicGen
 		}
 		if ( ex.Scoop > 0f && rng.Chance( ex.Scoop ) )
 			v.ScoopSemis = rng.Chance( 0.5f ) ? 0.15f : 0.3f;        // a slight attack hump
+		// Drawn whatever the length, for the reason the bend below is.
+		if ( noteSeconds > 0f && noteSeconds < AttackMinSeconds )
+			v.BendSemis = v.BendTime = v.ScoopSemis = 0f;
 		// The bend. Both draws happen inside the branch whatever the note length, and the LENGTH
 		// TEST comes after them: a note's duration must never decide how many values the
 		// expression stream gives up, or the same seed would compose differently every time a

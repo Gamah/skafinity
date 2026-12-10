@@ -261,7 +261,9 @@ public sealed partial class MusicGen
 		else { n = 3; spanTicks = Timing.TicksPerBeat * 2; }
 
 		int first = ScaleMidi( melBase, Math.Clamp( degree - n / 2, _prog[chord] - 3, _prog[chord] + 10 ) );
-		var runVc = Roll( ex, first, prevMidi, exprRng );
+		// A run is one gesture of the hand, its notes played straight: a scoop or a glide rolled
+		// here would land on every one of them alike. Only the vibrato carries.
+		var runVc = new Voicing { VibDepth = Roll( ex, first, prevMidi, exprRng ).VibDepth };
 		for ( int k = 0; k < n; k++ )
 		{
 			int d2 = Math.Clamp( degree + (k - n / 2), _prog[chord] - 3, _prog[chord] + 10 );
