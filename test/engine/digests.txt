@@ -6,8 +6,8 @@
 # (a file split, a type extraction) — bless before, run after, expect silence.
 # Re-bless in the same commit as any deliberate audible change:
 #   make test-engine-bless
-rotaliate:0:0 7de636c15e5c329683495efffe0c80b3f32c540278bb175823f7a5fd122fd6e3
-skafinity:7:0 3a4f4c0f07f39005e1590ac9eec2eb54844512dc0976a07d202ee90ec50bee60
+rotaliate:0:0 431974e37b4fb67c8e754dd3149d57c821e1896b68601ed7bbb1c80980a06f19
+skafinity:7:0 07dd9d34fad3f381aaf3378ff1253b3bc2aa2fa126332df3658a987baa3c377a
 rotaliate:0:1 eda7842595734da9989a56905164242aefd1fe82c4bda77ef5a7474da2fc7795
 gamah:3:1 0c9e6d08b45977672980109eb585c9c216a493a5bd1c029c1c90f33d97d85ff0
 rotaliate:0:2 c8f339fba7f50fe2fe50720e1954cd4615f2a02aa09b42e210dec7ca43ae7d4f

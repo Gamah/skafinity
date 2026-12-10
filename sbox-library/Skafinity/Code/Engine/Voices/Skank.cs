@@ -29,8 +29,9 @@ public sealed partial class MusicGen
 	// song drew are what make the chop read as ska rather than as a bright rock stab.
 	void RenderSkankBar( List<Hit> hits, int chord, Rng rng, Rng exprRng )
 	{
-		// The skank and the organ sit an octave above the bass register; the organ a further
-		// octave down via the -12 below.
+		// The skank and the organ sit an octave above the bass register. The organ shares the
+		// guitar's octave because its figure keeps off the chop; an octave lower, its 16' and
+		// close-voiced chord tones land among the bass's and beat against each other.
 		int gBase = Register( 2 );
 		var tones = ChordMidis( gBase, chord, _barTick );
 		var organVc = Roll( Expr( "ORGAN" ), 0, NoPrev, exprRng );
@@ -94,7 +95,7 @@ public sealed partial class MusicGen
 			var organ = Silent( ovol / tones.Length * NoteGain( vel ) );
 			organ.Vibrato = _c.OrganVibrato;
 			ApplyVoicing( ref organ, organVc );
-			RenderPatch( at, dur, Midi( m - 12 ), organ );
+			RenderPatch( at, dur, Midi( m ), organ );
 		}
 		PlayBubble( first, tones.Length, ovol );
 	}

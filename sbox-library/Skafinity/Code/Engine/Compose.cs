@@ -768,7 +768,7 @@ public sealed partial class MusicGen
 			{
 				var organ = Silent( ovol / n * NoteGain( vel ) );
 				organ.Vibrato = _c.OrganVibrato;
-				RenderPatch( at, dur, Midi( m - 12 ), organ );
+				RenderPatch( at, dur, Midi( m ), organ );
 			}
 			if ( ovol > 0f ) PlayBubble( first, n, ovol );
 		}
