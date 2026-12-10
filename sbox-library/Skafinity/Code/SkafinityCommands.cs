@@ -298,7 +298,7 @@ public static class SkafinityCommands
 		Log.Info( $"   rolling   genre {( p.GenrePinned ? "pinned" : "per song" )}, "
 			+ $"vibe {( p.VibePinned ? "pinned" : "per song" )}" );
 		Log.Info( $"   shuffle   {( p.Shuffle ? "on — every next song is a new station" : "off — walking this station" )}" );
-		Log.Info( $"   output    {p.SampleRate} Hz, {p.RenderThreads} render thread(s)" );
+		Log.Info( $"   output    {p.SampleRate} Hz, {p.RenderThreads} render windows a song" );
 		// Zero here is the interesting case: the baseline mix is then the engine's compiled
 		// defaults, not the file the web toy reads, and nothing else would ever say so.
 		Log.Info( p.HouseConfigCount > 0
