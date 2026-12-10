@@ -14,7 +14,10 @@ function check(name, cond, detail = '') {
   if (!cond) failures++;
 }
 
-const { getAssemblyExports, getConfig } = await dotnet.create();
+const { getAssemblyExports, getConfig, setModuleImports } = await dotnet.create();
+// The render reports its progress through this import, as engine.js registers it.
+const progress = [];
+setModuleImports('skafinity', { progress: (f) => progress.push(f) });
 const E = (await getAssemblyExports(getConfig().mainAssemblyName)).Engine;
 
 function floatChannel(channel) {
@@ -152,6 +155,9 @@ check('VibeDisplay renders a value', E.VibeDisplay(cfg2, knob).length > 0, E.Vib
 // that lost its bounds or a time base that lost its tempo — not a particular song length.
 const frames = E.GenerateSong('gamah:0', cfg);
 check('GenerateSong returns a sane frame count', frames > 1_000_000 && frames < 13_000_000, `${frames}`);
+check('a render reports its progress, rising to 1',
+  progress.length > 5 && progress.every((f, i) => i === 0 || f >= progress[i - 1]) && progress.at(-1) === 1,
+  `${progress.length} reports, last ${progress.at(-1)}`);
 check('SampleRate is 44100', E.SampleRate() === 44100, `${E.SampleRate()}`);
 
 const L = floatChannel(0), R = floatChannel(1);

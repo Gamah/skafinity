@@ -30,8 +30,9 @@ static class Reverb
 	const float ModDepthMs = 0.25f;
 
 	/// <summary>Add the room's response to <paramref name="send"/> onto L and R, scaled by
-	/// <paramref name="gain"/>.</summary>
-	public static void Process( float[] send, float[] L, float[] R, in Room room, float gain, int sr )
+	/// <paramref name="gain"/>, reporting the fraction done to <paramref name="progress"/>.</summary>
+	public static void Process( float[] send, float[] L, float[] R, in Room room, float gain, int sr,
+		Action<double> progress = null )
 	{
 		int n = Math.Min( send.Length, L.Length );
 		const int N = 8;
@@ -66,6 +67,7 @@ static class Reverb
 
 		for ( int i = 0; i < n; i++ )
 		{
+			if ( progress != null && (i & 0xFFFF) == 0 ) progress( i / (double)n );
 			// The send, high-passed and pre-delayed.
 			float x = send[i];
 			hpY = hpA * (hpY + x - hpX); hpX = x;
@@ -110,5 +112,6 @@ static class Reverb
 			L[i] += l * norm;
 			R[i] += r * norm;
 		}
+		progress?.Invoke( 1 );
 	}
 }

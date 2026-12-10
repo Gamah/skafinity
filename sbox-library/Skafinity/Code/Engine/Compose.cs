@@ -219,6 +219,7 @@ public sealed partial class MusicGen
 			_sectionStart[si] = totalTicks;
 			totalTicks += SectionTicks( structure[si], beatsPerBar );
 		}
+		_totalTicks = totalTicks;
 
 		// The time base the whole band shares from here on. Ticks are the grid; the swing is a
 		// warp applied on the way out to samples, not a quantisation; and the per-tick delta
@@ -527,6 +528,7 @@ public sealed partial class MusicGen
 				else if ( bar % Math.Max( 1, _prof.LeadPhraseBars ) == 0 )
 					RenderLeadPhrase( barTick, barTicks, chord, leadRng, exprRng );
 			}
+			Progress?.Invoke( PlanShare * (barTick + barTicks) / _totalTicks );
 		}
 
 		// The fill, once, wherever it started — a beat, or the two bars before a final chorus.

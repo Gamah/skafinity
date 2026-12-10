@@ -12,7 +12,8 @@ self.onmessage = async (e) => {
   if (msg.type !== 'gen') return;
   const { id, seed, cfg, n, mySeq } = msg;
   try {
-    const song = mod.generateSong(seed, cfg);
+    const song = mod.generateSong(seed, cfg,
+      (ratio) => self.postMessage({ type: 'progress', id, n, mySeq, ratio }));
     const left = song.left, right = song.right; // Float32Array copies (off-heap)
     self.postMessage(
       { type: 'song', id, n, mySeq, sampleRate: song.sampleRate, left, right, info: song.info },

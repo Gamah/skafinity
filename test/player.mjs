@@ -17,6 +17,7 @@
 //   node test/player.mjs        (part of `make test`)
 import { readFileSync } from 'node:fs';
 import { SkafinityPlayer, RenderPool } from '../web/player.js';
+import { GenQueue } from '../web/queue.js';
 
 let failures = 0;
 function check(name, cond, detail = '') {
@@ -106,6 +107,11 @@ class FakeWorker {
   postMessage(m) { this.jobs.push(m); }
   terminate() { this.killed = true; }
   finishAll() { while (this.jobs.length) this.finishOne(); }
+  // Report the running job's progress, as worker.js does from inside a render.
+  progress(ratio) {
+    const m = this.jobs[0];
+    if (m && !this.killed) this.onmessage({ data: { type: 'progress', id: m.id, n: m.n, mySeq: m.mySeq, ratio } });
+  }
   finishOne() {
     const m = this.jobs.shift();
     if (!m || this.killed) return;
@@ -293,18 +299,49 @@ function invariantHolds(p, pool) {
   check('nothing left behind stays claimed', stranded.length === 0, `stranded ${stranded.join(',')}`);
   check('an abandoned index can be wanted again', p.gen.want(before[0]) === true);
 
-  // …and a near seek does NOT throw away work the timeline still wants (a terminate costs a
-  // runtime reboot, and Prev/Next lands inside the window).
+  // …and a near seek onto a song already rendering does NOT throw away work the timeline still
+  // wants (a terminate costs a runtime reboot, and Prev/Next lands inside the window).
   allWorkers.length = 0;
-  for (const s of pool.slots) if (!s.busy) { /* keep the pool busy */ }
   const p2 = makePlayer({ pool });
   await p2.play();
   const killedBefore = allWorkers.filter((w) => w.killed).length;
-  p2.seekTo(p2.displayN + 1);
+  p2.seekTo(Math.max(...pool.slots.filter((s) => s.owner === p2).map((s) => s.n)));
   check('a Prev/Next does not terminate in-window renders',
     allWorkers.filter((w) => w.killed).length === killedBefore);
   check('the invariant survives a near seek', invariantHolds(p2, pool));
   p.destroy(); p2.destroy();
+}
+
+// ── Progress, and the song asked for before its look-ahead ────────────────────
+{
+  allWorkers.length = 0;
+  const pool = new RenderPool(() => new FakeWorker(), 3);
+  const p = makePlayer({ pool });
+  await p.play();
+  const at = p.displayN;
+  const worker = (k) => pool.slots.find((s) => s.busy && s.n === k)?.worker;
+  const seen = [];
+  p.addEventListener('render', (e) => seen.push(e.detail));
+  worker(at + 1).progress(0.5);
+  worker(at + 2).progress(0.2);
+  check('a progress report leaves its slot rendering', pool.slots.filter((s) => s.busy).length === 3);
+  check('…and is emitted as render', seen.some((d) => d.position === at + 1 && d.progress === 0.5),
+    JSON.stringify(seen));
+  check('…and shows on the timeline row',
+    p.timeline().find((r) => r.position === at + 1).progress === 0.5);
+  check('a row still waiting for a worker has no progress',
+    p.timeline().find((r) => r.position === at + 3).progress === null);
+
+  // Every slot is busy with this player's own renders; a seek to a song still queued must not wait
+  // for them to land first.
+  const target = at + 3;
+  worker(at).finishOne();                       // the audible one lands; its slot takes the next job
+  p.seekTo(target);
+  check('a seek onto a queued song puts a worker on it', pool.slots.some((s) => s.busy && s.n === target),
+    pool.slots.map((s) => s.n).join(','));
+  check('…taken from the render with the least done', pool.slots.some((s) => s.busy && s.n === at + 1),
+    pool.slots.map((s) => s.n).join(','));
+  p.destroy();
 }
 
 // ── Two widgets, one pool ──────────────────────────────────────────────────────

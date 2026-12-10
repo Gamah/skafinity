@@ -111,7 +111,7 @@ export class RenderPool {
 
   spawn() {
     while (this.slots.length < this.size) {
-      const slot = { worker: null, busy: false, owner: null, n: -1, i: this.slots.length };
+      const slot = { worker: null, busy: false, owner: null, n: -1, progress: 0, i: this.slots.length };
       this.slots.push(slot);
       this.boot(slot);
     }
@@ -119,7 +119,7 @@ export class RenderPool {
   boot(slot) {
     slot.worker = this.createWorker();
     slot.worker.onmessage = (e) => this.onMessage(slot, e.data);
-    slot.busy = false; slot.owner = null; slot.n = -1;
+    slot.busy = false; slot.owner = null; slot.n = -1; slot.progress = 0;
   }
   // Terminate whatever a slot is doing and replace it — the only true cancellation available, and
   // it costs a runtime reboot, which is why callers are picky about when they use it.
@@ -153,24 +153,37 @@ export class RenderPool {
         if (job) { owner = p; this.rr = (this.rr + k + 1) % this.players.length; }
       }
       if (!job) break;
-      slot.busy = true; slot.owner = owner; slot.n = job.n;
+      slot.busy = true; slot.owner = owner; slot.n = job.n; slot.progress = 0;
       slot.worker.postMessage(job.msg);
     }
   }
 
-  // A player has nothing to play RIGHT NOW (a fresh play, or a seek onto an uncached song) and the
-  // pool is full. If another player is over its fair share, one of its renders is look-ahead and
+  // A player has nothing to play RIGHT NOW (a fresh play, or a seek onto an uncached song `nn`) and
+  // the pool is full. If another player is over its fair share, one of its renders is look-ahead and
   // this one is not, so the look-ahead loses: terminate the slot furthest from that player's
-  // playhead and give it here. A terminate costs a runtime reboot, so it happens only in this
-  // case — a starving player against a speculative render — and never for look-ahead vs look-ahead.
-  preemptFor(player) {
+  // playhead and give it here. Failing that, the player's OWN look-ahead loses, a song behind `nn`
+  // first and then the render that has least done: otherwise the song asked for waits behind the
+  // others and lands last. A
+  // terminate costs a runtime reboot, so it happens only in these cases — a starving player against
+  // a speculative render — and never for look-ahead vs look-ahead.
+  preemptFor(player, nn) {
     if (this.slots.some((s) => !s.busy)) { this.dispatch(); return; }
+    if (this.slots.some((s) => s.owner === player && s.n === nn)) return;   // already rendering
     const share = this.fairShare();
-    if (this.held(player) >= share) return;
     let victim = null;
-    for (const s of this.slots) {
-      if (s.owner === player || !s.owner || this.held(s.owner) <= share) continue;
-      if (!victim || Math.abs(s.n - s.owner.displayN) > Math.abs(victim.n - victim.owner.displayN)) victim = s;
+    if (this.held(player) < share) {
+      for (const s of this.slots) {
+        if (s.owner === player || !s.owner || this.held(s.owner) <= share) continue;
+        if (!victim || Math.abs(s.n - s.owner.displayN) > Math.abs(victim.n - victim.owner.displayN)) victim = s;
+      }
+    }
+    if (!victim) {
+      // A song behind the one asked for is only wanted again by a Prev, so it goes first.
+      const cost = (s) => (s.n < nn ? 0 : 1) + s.progress;
+      for (const s of this.slots) {
+        if (s.owner !== player || s.n === nn) continue;
+        if (!victim || cost(s) < cost(victim)) victim = s;
+      }
     }
     if (!victim) return;
     victim.owner.gen.release(victim.n);
@@ -179,6 +192,11 @@ export class RenderPool {
   }
 
   onMessage(slot, m) {
+    // A render reporting how far it has got is still running: the slot stays busy.
+    if (m && m.type === 'progress') {
+      if (slot.busy && m.n === slot.n) { slot.progress = m.ratio; slot.owner?._onProgress(m); }
+      return;
+    }
     const owner = slot.owner;
     slot.busy = false; slot.owner = null; slot.n = -1;
     if (owner && m && (m.type === 'song' || m.type === 'error')) owner._onRender(m);
@@ -246,7 +264,8 @@ const CURVE_OUT = powerCurve('out');
  *   state    {playing}
  *   position {n,time,duration,ratio,playing}  a jump in the playhead (pause/resume/scrub/new song);
  *                                             for a moving bar, poll position() instead
- *   buffer   {generating,n}        playback stalled on a song being rendered
+ *   buffer   {generating,n,progress}  playback stalled on a song being rendered
+ *   render   {position,progress}   a render in flight got further (0 to 1)
  *   timeline {}                    the playlist window changed
  *   error    {error}
  */
@@ -688,6 +707,18 @@ export class SkafinityPlayer extends EventTarget {
     step();
   }
 
+  // A render's progress, from the worker rendering it. Emitted as `render` rather than as a whole
+  // `timeline`, because it arrives dozens of times a song and a host redraws a bar, not the list.
+  _onProgress(m) {
+    if (this.destroyed || (m.mySeq !== undefined && m.mySeq !== this.renderSeq)) return;
+    this.emit('render', { position: m.n, progress: m.ratio });
+    if (m.n === this.bufferingN) this.emitBuffer();
+  }
+  renderProgress(k) {
+    const slot = this.pool.slots.find((s) => s.busy && s.owner === this && s.n === k);
+    return slot ? slot.progress : null;
+  }
+
   // Drop rendered PCM outside the ±PCM_RADIUS window around `center` (the audible song by default;
   // the seek target while a jump is still buffering). The ledger of frozen vibes is kept regardless.
   pruneCache(center = this.displayN) {
@@ -928,7 +959,7 @@ export class SkafinityPlayer extends EventTarget {
     this.pump();
     // Nothing is playing and nothing is cached: this player is starving, so it may take a slot off
     // another player's look-ahead if that player is over its share.
-    if (!this.rendered.has(this.n)) this.pool.preemptFor(this);
+    if (!this.rendered.has(this.n)) this.pool.preemptFor(this, this.n);
     this.emitBuffer();
     this.emit('timeline', {});
   }
@@ -968,7 +999,7 @@ export class SkafinityPlayer extends EventTarget {
     this.pruneCache(nn);   // prune around the target (displayN still lags until nn starts)
     for (let k = nn; k <= nn + AHEAD_COUNT; k++) this.requestSong(k);
     this.pump();
-    if (this.bufferingN >= 0) this.pool.preemptFor(this);   // stalled — see startSequence
+    if (this.bufferingN >= 0) this.pool.preemptFor(this, nn);   // stalled — see startSequence
     this.emitBuffer();
     this.emit('timeline', {});
   }
@@ -977,7 +1008,8 @@ export class SkafinityPlayer extends EventTarget {
   // fill). Mirrors SkafinityPlayer.IsBuffering.
   emitBuffer() {
     const on = this.playing && this.bufferingN >= 0 && !this.rendered.has(this.bufferingN);
-    this.emit('buffer', { generating: on, n: on ? this.bufferingN : -1 });
+    this.emit('buffer', { generating: on, n: on ? this.bufferingN : -1,
+      progress: on ? this.renderProgress(this.bufferingN) : null });
   }
 
   // ── The playlist window ──────────────────────────────────────────────────────
@@ -996,6 +1028,8 @@ export class SkafinityPlayer extends EventTarget {
         now: k === this.displayN,
         cached,
         generating: this.gen.has(k) || this.landing.has(k) || (this.bufferingN === k && !cached),
+        // How far its render has got, 0 to 1, while a worker has it; null while it waits for one.
+        progress: this.landing.has(k) ? 1 : this.renderProgress(k),
         past: k < this.displayN,
         genre: this.mod ? this.mod.genreName(this.genreForN(k)) : '',
       });

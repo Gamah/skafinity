@@ -20,7 +20,9 @@ public sealed partial class MusicGen
 	{
 		int total = _bufL.Length;
 		// The room returns into the mix before the master, as a reverb return does on a desk.
-		Reverb.Process( _send, _bufL, _bufR, _room, RoomReturn, _sr );
+		var progress = Progress;
+		Reverb.Process( _send, _bufL, _bufR, _room, RoomReturn, _sr,
+			progress == null ? null : f => progress( PlanShare + (1 - PlanShare) * f ) );
 		float rawPeak = 0f;
 		for ( int i = 0; i < total; i++ )
 			rawPeak = Math.Max( rawPeak, Math.Max( MathF.Abs( _bufL[i] ), MathF.Abs( _bufR[i] ) ) );

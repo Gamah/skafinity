@@ -11,6 +11,7 @@ import { dotnet } from './_framework/dotnet.js';
 
 let _mod = null;
 let _booting = null;
+let _onProgress = () => {};
 
 function copyChannel(E, channel) {
   const u8 = E.ChannelBytes(channel).slice();           // off-heap copy of the float bytes
@@ -28,8 +29,11 @@ function makeMod(E) {
     // Seconds of ring-out a song reserves past its last bar — the window a crossfade may use.
     ringOutSeconds: () => E.RingOutSeconds(),
 
-    generateSong(seed, cfg) {
-      const frames = E.GenerateSong(seed, asArray(cfg));
+    // `onProgress(fraction)` is called synchronously from inside the render, a few dozen times.
+    generateSong(seed, cfg, onProgress) {
+      _onProgress = onProgress || (() => {});
+      let frames;
+      try { frames = E.GenerateSong(seed, asArray(cfg)); } finally { _onProgress = () => {}; }
       return { sampleRate: E.SampleRate(), frames, left: copyChannel(E, 0), right: copyChannel(E, 1) };
     },
 
@@ -170,7 +174,9 @@ function progressLoader(onProgress) {
 
 async function boot(onProgress) {
   const builder = onProgress ? dotnet.withResourceLoader(progressLoader(onProgress)) : dotnet;
-  const { getAssemblyExports, getConfig } = await builder.create();
+  const { getAssemblyExports, getConfig, setModuleImports } = await builder.create();
+  // The engine reports a render's progress through this; a caller swaps the handler in per render.
+  setModuleImports('skafinity', { progress: (f) => _onProgress(f) });
   const exports = await getAssemblyExports(getConfig().mainAssemblyName);
   if (onProgress) onProgress({ loaded: 1, total: 1, ratio: 1, done: true });
   return makeMod(exports.Engine);

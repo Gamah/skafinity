@@ -50,9 +50,12 @@ public sealed partial class MusicGen
 		return g.EncodeWav( g.Compose( tag ) );
 	}
 
-	public static short[] GenerateSamples( string tag, Config cfg, out int sampleRate )
+	/// <param name="progress">Called with the fraction of the render done, 0 to 1, a few dozen
+	/// times a song: so a host can draw a render's progress while it waits on it.</param>
+	public static short[] GenerateSamples( string tag, Config cfg, out int sampleRate,
+		Action<double> progress = null )
 	{
-		var g = new MusicGen( cfg );
+		var g = new MusicGen( cfg ) { Progress = progress };
 		float gain = g.Compose( tag );
 		sampleRate = g._sr;
 		return g.ToShorts( gain );
@@ -82,6 +85,14 @@ public sealed partial class MusicGen
 	}
 
 	public int TotalSamples => _bufL?.Length ?? 0;
+
+	/// <summary>See <see cref="GenerateSamples"/>.</summary>
+	Action<double> Progress;
+	/// <summary>The song's length in ticks, which the plan's progress is a fraction of.</summary>
+	int _totalTicks;
+	/// <summary>The plan's share of a whole render's time, the master's (its room, mostly) being
+	/// the rest; measured over a song per genre, where it runs 0.6 to 0.8.</summary>
+	const double PlanShare = 0.65;
 	public int SampleRate => _sr;
 
 	/// <summary>Master-normalize and interleave to stereo 16-bit PCM. Call after every

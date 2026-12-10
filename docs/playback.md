@@ -19,6 +19,11 @@ un-namespaced storage key belongs above it, not in it, and `test/player.mjs` ass
   already released and `landing` is what keeps the index from re-rendering.
 - **Look-ahead:** `AHEAD_COUNT` songs are kept pre-rendered by a pool of **Web Workers**, each its
   own runtime instance, so a render never janks the UI.
+- **A render reports its progress** while it runs: the engine calls `GenerateSamples`' progress
+  callback per bar of the plan and through the room, `wasm/Exports.cs` hands it to a
+  `[JSImport]`, and the worker posts each fraction straight on, because `postMessage` does not
+  wait for the worker's own event loop. The pool keeps a `progress` message off the path that
+  frees a slot; the player emits it as `render` and puts it on each timeline row.
 - `n` is persisted in the namespaced store so playback resumes.
 
 **A song is CLAIMED before it is rendered, and dropping the claim is what dropping the work means.**
@@ -31,7 +36,9 @@ the queue is a DOM-free object with its own node test (`test/queue.mjs`, in `mak
 else in the scheduler needs a browser, and this does not. The same asymmetry applies to workers —
 `seekTo` terminates only renders that fall outside the cache window (a Prev/Next is still rendering
 songs the timeline wants, and a terminate costs a runtime reboot), while `startSequence` abandons
-everything. And `activeNodes` is what is still *playing*: a finished source removes itself in
+everything. **A player with nothing to play takes a slot from look-ahead** (`preemptFor`): another
+player's first, then its own, a song behind the one asked for before the render with the least
+done; otherwise the song asked for waits behind the others and lands last. And `activeNodes` is what is still *playing*: a finished source removes itself in
 `onended`, because it holds its `AudioBuffer` — a whole song's PCM — for as long as the list does.
 
 Browsers require a user gesture before audio — `AudioContext.resume()` is gated on the play

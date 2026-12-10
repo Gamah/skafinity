@@ -35,7 +35,7 @@ public partial class Engine
 	[JSExport]
 	internal static int GenerateSong( string seed, [JSMarshalAs<JSType.Array<JSType.Number>>] double[] cfg )
 	{
-		short[] s = MusicGen.GenerateSamples( seed, Cfg.From( cfg ), out int sr );
+		short[] s = MusicGen.GenerateSamples( seed, Cfg.From( cfg ), out int sr, Progress );
 		int frames = s.Length / MusicGen.Channels;
 		_left = new float[frames];
 		_right = new float[frames];
@@ -47,6 +47,12 @@ public partial class Engine
 		_sampleRate = sr;
 		return frames;
 	}
+
+	// The render's progress, 0 to 1, to whatever engine.js registered as skafinity.progress. A
+	// worker posts it on while the render is still running: postMessage does not wait for the
+	// worker's own event loop.
+	[JSImport( "progress", "skafinity" )]
+	internal static partial void Progress( double fraction );
 
 	[JSExport]
 	internal static double SampleRate() => _sampleRate;
@@ -73,7 +79,7 @@ public partial class Engine
 	[JSExport]
 	internal static int GenerateWav( string seed, [JSMarshalAs<JSType.Array<JSType.Number>>] double[] cfg )
 	{
-		short[] s = MusicGen.GenerateSamples( seed, Cfg.From( cfg ), out int sr );
+		short[] s = MusicGen.GenerateSamples( seed, Cfg.From( cfg ), out int sr, Progress );
 		_wav = MusicGen.WavFromSamples( s, MusicGen.Channels, sr );
 		return _wav.Length;
 	}

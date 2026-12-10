@@ -161,7 +161,7 @@ h2 select, h2 button { text-transform: none; letter-spacing: 0; font-size: 11px;
 .plgenre { flex: 1; color: var(--ska-text-dim, var(--_ska-text-dim)); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plstatus { color: var(--ska-text-dim, var(--_ska-text-dim)); font-size: 11px; min-width: 44px; text-align: right; }
 .plbar { display: inline-block; width: 42px; height: 5px; background: var(--ska-surface, var(--_ska-surface)); border-radius: 2px; overflow: hidden; }
-.plbar > i { display: block; width: 40%; height: 100%; background: var(--ska-accent, var(--_ska-accent)); border-radius: 2px; animation: slide 1.1s ease-in-out infinite; }
+.plbar > i { display: block; width: 0%; height: 100%; background: var(--ska-accent, var(--_ska-accent)); border-radius: 2px; transition: width 0.2s linear; }
 .pldl { background: transparent; padding: 2px 7px; font-size: 11px; color: var(--ska-text-dim, var(--_ska-text-dim)); }
 .jump { margin-top: 10px; }
 .jump input[type=number] { width: 62px; }
@@ -821,11 +821,18 @@ export class SkafinityPlayerElement extends HTMLElement {
     p.addEventListener('position', (e) => { this.syncPosition(); relay('position', e.detail); });
     p.addEventListener('buffer', (e) => {
       this.els.buf.classList.toggle('show', e.detail.generating);
-      this.els.buf.textContent = e.detail.generating ? `generating #${e.detail.n}…` : '';
+      const pct = e.detail.progress == null ? '' : ` ${Math.round(e.detail.progress * 100)}%`;
+      this.els.buf.textContent = e.detail.generating ? `generating #${e.detail.n}…${pct}` : '';
     });
     // A render landing is also how the current song's LENGTH becomes known, so the bar follows the
     // timeline as well as the playhead.
     p.addEventListener('timeline', () => { this.renderPlaylist(); this.syncPosition(); });
+    // A render got further: move its bar, or draw the row's first one if it was still queued.
+    p.addEventListener('render', (e) => {
+      const bar = this.els.playlist.querySelector(`.plbar[data-position="${e.detail.position}"] > i`);
+      if (bar) bar.style.width = `${Math.round(e.detail.progress * 100)}%`;
+      else if (this.els.playlist.querySelector(`.plrow[data-position="${e.detail.position}"]`)) this.renderPlaylist();
+    });
     p.addEventListener('error', (e) => { this.showError(e.detail.error); relay('error', e.detail); });
   }
 
@@ -955,6 +962,7 @@ export class SkafinityPlayerElement extends HTMLElement {
       const el = document.createElement('div');
       el.className = 'plrow' + (row.now ? ' now' : '') + (row.cached ? ' cached' : '') + (row.generating ? ' gen' : '');
       el.setAttribute('part', 'playlist-row' + (row.now ? ' playlist-row-now' : ''));
+      el.dataset.position = String(row.position);
 
       const label = document.createElement('button');
       label.className = 'pllabel';
@@ -962,7 +970,8 @@ export class SkafinityPlayerElement extends HTMLElement {
       // `position` is the timeline slot and `n` is the song's index in ITS station — which under
       // shuffle is 0 for every row. Everything that addresses a song by where it sits in the line
       // (seek, export) takes the position.
-      label.onclick = () => this.player.seekTo(row.position);
+      // A song picked off the list is a song asked for: stopped, the click starts playing it.
+      label.onclick = () => { this.player.seekTo(row.position); if (!this.player.playing) this.play(); };
 
       const genre = document.createElement('span');
       genre.className = 'plgenre';
@@ -970,11 +979,15 @@ export class SkafinityPlayerElement extends HTMLElement {
 
       const status = document.createElement('span');
       status.className = 'plstatus';
-      if (row.generating) {
-        // No sub-song progress from the one-shot worker render — an honest indeterminate bar.
+      if (row.generating && row.progress === null) {
+        status.textContent = 'queued';
+      } else if (row.generating) {
         const bar = document.createElement('span');
         bar.className = 'plbar';
-        bar.append(document.createElement('i'));
+        bar.dataset.position = String(row.position);
+        const fill = document.createElement('i');
+        fill.style.width = `${Math.round(row.progress * 100)}%`;
+        bar.append(fill);
         status.append(bar);
       } else {
         status.textContent = row.now ? 'now' : row.cached ? 'ready' : row.past ? 'gone' : '—';
