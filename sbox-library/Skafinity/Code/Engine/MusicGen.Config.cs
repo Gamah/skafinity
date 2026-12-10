@@ -170,7 +170,7 @@ public sealed partial class MusicGen
 		// Melodic-voice peak balance — the instrument analog of the kit balances above (same
 		// equal-peak-then-tune workflow). Bass measured the same peak across genres, so one value.
 		public float BassBalance = 0.733f;
-		public float SkankBalance = 1.223f;
+		public float SkankBalance = 1.698f;
 		public float OrganBalance = 1.237f;
 		public float MelodyBalance = 0.896f;  // ska horn lead
 		public float HornBalance = 1.142f;    // backing horn section

@@ -129,7 +129,7 @@ public sealed partial class MusicGen
 			+ $" | {(_chorusTune != null && _chorusTune.LengthTicks > 2 * _tunePhraseTicks ? "period" : "call+answer")}"
 			+ $", {_tunePhraseTicks / _time.BarTicks}-bar phrases" );
 		sb.AppendLine( $"ending    {_ending}" );
-		sb.AppendLine( $"ska bits  horns {_hasHorns}, organ {_organBubble}, lead voice {_lead}" );
+		sb.AppendLine( $"ska bits  horns {_hasHorns}, comp {(_compOrgan ? "organ" : "skank")} shape {_compShape}, lead voice {_lead}" );
 		sb.AppendLine( "form" );
 		var structure = _form;
 		for ( int i = 0; i < structure.Count; i++ )
@@ -484,9 +484,10 @@ public sealed partial class MusicGen
 	KickTone _kickTone = KickTone.Default;
 	HatTone _hatTone = HatTone.Default;
 	HatTone _footTone = HatTone.Foot;
-	bool _organBubble;
-	/// <summary>The organ's figure against the skank (MusicGen.BubbleFigures), drawn per song.</summary>
-	int _organFig;
+	/// <summary>Whether ska's comp is the organ rather than the skank guitar, drawn per song.</summary>
+	bool _compOrgan;
+	/// <summary>What ska's comp plays around each hit (MusicGen.CompShapes), drawn per song.</summary>
+	int _compShape;
 	/// <summary>Pop's patch for each synth part (PopTones), drawn per song.</summary>
 	int _popBass, _popPad, _popArp, _popLead;
 	/// <summary>The pop bass's last note, for gliding into one played legato.</summary>

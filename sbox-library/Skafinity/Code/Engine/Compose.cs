@@ -125,10 +125,10 @@ public sealed partial class MusicGen
 		// unison. Both are RELATIONAL, so this decides whether the bass reads the guitar's onsets
 		// at render time rather than which table it plays from.
 		_riffBass = rng.Chance( prof.RiffBassChance );
-		// Whether this song has an organ bubbling under the skank, and whether the horn section
-		// backs the lead. Both are ska arrangement choices the ORGAN BUBBLE / HORN SECTION knobs
+		// Whether ska's comp is the organ or the skank guitar, and whether the horn section backs
+		// the lead. Both are ska arrangement choices the ORGAN BUBBLE / HORN SECTION knobs
 		// set the odds of; rolled for every genre for the same draw-count reason as the lead.
-		_organBubble = rng.Chance( _c.OrganBubbleChance );
+		_compOrgan = rng.Chance( _c.OrganBubbleChance );
 		_hasHorns = rng.Chance( _c.HornSectionChance );
 		_hornFig = HornFigure( rng, beatsPerBar );
 		// Pop's synth patches, from their own stream so the draw moves nothing else in the song.
@@ -137,7 +137,7 @@ public sealed partial class MusicGen
 		_popPad = popRng.Int( PopTones.Pad.Length );
 		_popArp = popRng.Int( PopTones.Arp.Length );
 		_popLead = popRng.Int( PopTones.Lead.Length );
-		_organFig = new Rng( $"{_tag}:organ" ).Int( BubbleFigures.Length );
+		_compShape = new Rng( $"{_tag}:organ" ).Int( CompShapes.Length );
 		// How much this song leans on the ride cymbal vs the closed hats for the main pulse.
 		// Every song can do both — each SECTION rolls its own choice against this preference.
 		_ridePref = prof.DrawRidePref( rng );
@@ -565,7 +565,7 @@ public sealed partial class MusicGen
 		var fig = hemiola ? CompFigure.Hemiola
 			: loud ? _songLoud
 			: _compOrn ? _prof.CompOrnament : _compFig;
-		RenderCompVoice( barTick, to, chord, fig, rhythmRng, exprRng, loud );
+		RenderCompVoice( barTick, to, chord, fig, rhythmRng, exprRng, loud, plain && !_compOrn );
 		if ( _prof.Keys != KeysStyle.None && _keysFig != null && _energy > 0.35f )
 			RenderKeysVoice( barTick, to, chord, keysRng, exprRng, plain && _keysOrn );
 	}
@@ -633,13 +633,13 @@ public sealed partial class MusicGen
 	/// <summary>The register the ending's chord is voiced in: the genre's own chordal voice.</summary>
 	int EndingBase() => Register( _prof.Comp switch
 	{
-		CompStyle.Skank => 2,    // ska: the skank, with the organ and horns
+		CompStyle.Skank => 2,    // ska: the skank or the organ, with the horns
 		CompStyle.Pad => 2,      // pop: the synth
 		_ => 1,                  // the guitar genres
 	} );
 
 	/// <summary>A chord of the ending, played by the instruments that played the song: ska's skank
-	/// with its organ and horns if it has them, the guitar genres' rhythm guitar with their keys,
+	/// or organ with its horns if it has them, the guitar genres' rhythm guitar with their keys,
 	/// pop's pad and arp, and on the home chord sometimes the lead. The song's own voicing carries,
 	/// so a ska ending lands on its 9th and a metal one on a bare fifth.</summary>
 	/// <param name="rootDegree">Scale degree the chord is built on, or −1 for the song's HOME
@@ -746,31 +746,31 @@ public sealed partial class MusicGen
 		EmitKeysAt( at + six * k, Math.Max( six, dur - six * k ), tones[0] + 24, vel * 0.7f, true, 1, arp: true );
 	}
 
-	/// <summary>The skank's last chop rings, the organ holds the chord under it if the song has
-	/// one, and the section, if it has one, blows it with entries a few ms apart and may fall off
-	/// the end together.</summary>
+	/// <summary>The comp's last chop rings (the skank's, or the organ's held), and the section, if it
+	/// has one, blows it with entries a few ms apart and may fall off the end together.</summary>
 	void EndSka( int at, int dur, int[] tones, float vel, double decay, bool ring, float spread,
 		bool topRoot, bool fall )
 	{
 		int n = tones.Length;
-		int chop = ring ? dur : _time.SamplesForTicks( Timing.TicksPerEighth * Math.Clamp( _c.SkankChop, 0.15f, 1f ) );
-		float vol = _c.SkankVol * _c.SkankBalance * _midMul;
 		int first = _events.Count;
-		foreach ( var m in tones )
-			RenderPatch( at, chop, Midi( m ), Silent( vol / n * NoteGain( vel ) ) );
-		if ( vol > 0f ) PlayChop( first, n, vel, vol );
-
-		if ( _organBubble )
+		if ( _compOrgan )
 		{
 			float ovol = _c.OrganVol * _c.OrganBalance * _midMul;
-			first = _events.Count;
 			foreach ( var m in tones )
 			{
 				var organ = Silent( ovol / n * NoteGain( vel ) );
 				organ.Vibrato = _c.OrganVibrato;
-				RenderPatch( at, dur, Midi( m ), organ );
+				RenderPatch( at, dur, Midi( m + 12 ), organ );
 			}
 			if ( ovol > 0f ) PlayBubble( first, n, ovol );
+		}
+		else
+		{
+			int chop = ring ? dur : _time.SamplesForTicks( Timing.TicksPerEighth * Math.Clamp( _c.SkankChop, 0.15f, 1f ) );
+			float vol = _c.SkankVol * _c.SkankBalance * _midMul;
+			foreach ( var m in tones )
+				RenderPatch( at, chop, Midi( m ), Silent( vol / n * NoteGain( vel ) ) );
+			if ( vol > 0f ) PlayChop( first, n, vel, vol );
 		}
 
 		if ( !_hasHorns ) return;

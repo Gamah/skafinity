@@ -16,8 +16,10 @@ public sealed partial class MusicGen
 	/// <param name="loud">The section is loud enough that the genre changes technique — see
 	/// <see cref="GenreProfile.LoudComp"/>. One voice, one chord, a different instrument gesture;
 	/// the caller has already picked the matching figure.</param>
+	/// <param name="plain">The bar is on the song's own figure, not a loud, hemiola or ornament
+	/// one: ska's comp plays its per-song shape around these hits only.</param>
 	void RenderCompVoice( int barTick, int to, int chord, Pattern fig, Rng rng, Rng exprRng,
-		bool loud = false )
+		bool loud, bool plain )
 	{
 		_compTrim = DensityTrim( fig, loud ? _prof.LoudCompFigures : _prof.CompFigures );
 		var hits = fig.Slice( barTick, to, _sectionTick, _feel );
@@ -33,7 +35,7 @@ public sealed partial class MusicGen
 			case CompStyle.Downstroke: RenderDownstrokeBar( hits, chord, rng, exprRng ); break;
 			case CompStyle.Gallop: RenderGallopBar( hits, chord, rng, exprRng ); break;
 			case CompStyle.Pad: RenderPadBar( hits, chord, rng, exprRng ); break;
-			default: RenderSkankBar( hits, chord, rng, exprRng ); break;
+			default: RenderSkankBar( hits, chord, exprRng, plain ); break;
 		}
 	}
 

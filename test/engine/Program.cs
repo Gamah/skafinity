@@ -2498,7 +2498,7 @@ static class Program
 		c => c.DrumVol = 1f,
 		c => c.RhythmGtrVol = 1f,
 		c => c.KeysVol = 1f,
-		c => c.SkankVol = 1f,
+		c => c.SkankVol = c.OrganVol = 1f,   // ska's comp is the skank or the organ
 		c => c.LeadGtrVol = 1f,
 		c => c.MelodyVol = 1f,
 		c => c.BassVol = 1f,
@@ -2580,8 +2580,9 @@ static class Program
 	{
 		("DRUMS",    c => c.DrumVol = 1f),
 		("BASS",     c => c.BassVol = 1f),
-		("SKANK",    c => c.SkankVol = 1f),
-		("ORGAN",    c => c.OrganVol = 1f),
+		// Ska's comp is one or the other per song, so each is measured with the comp forced to it.
+		("SKANK",    c => { c.SkankVol = 1f; c.OrganBubbleChance = 0f; }),
+		("ORGAN",    c => { c.OrganVol = 1f; c.OrganBubbleChance = 1f; }),
 		("HORN LEAD",c => c.MelodyVol = 1f),
 		("HORNS",    c => c.HornVol = 1f),
 		("KEYS",     c => c.KeysVol = 1f),
