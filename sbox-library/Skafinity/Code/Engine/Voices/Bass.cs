@@ -151,15 +151,17 @@ public sealed partial class MusicGen
 		if ( inst is BassString str )
 		{
 			if ( amp <= 0f || at < 0 || dur <= 0 ) return;
-			// The string renders here, during the plan and straight into the buffer like the kit,
-			// because the pitched queue renders only patches. The queue carries a one-sample marker
-			// that sums to silence, so the score and the grid still see the note.
+			// The string is not a patch, so it is deferred to the render windows (Defer) rather than
+			// queued. The queue carries a one-sample marker that sums to silence, so the score and
+			// the grid still see the note.
 			RenderPatch( at, 1, Midi( midi ), new Patch { Osc = 0, Voices = 1, Amp = amp, Attack = 0.004f }, mono: true );
 			var tuned = str.Tuned( MathF.Sqrt( Math.Max( 0.05f, _c.BassCutoff ) / ToneKnobRef ),
 				MathF.Sqrt( Math.Max( 0f, _c.BassDrive ) / DriveKnobRef ) );
 			StereoGains( 0f, out float gL, out float gR );
-			tuned.Render( _bufL, _bufR, gL, gR, at, dur, Midi( midi ), amp, gain, muted,
-				vc.BendSemis, vc.BendTime, vc.ScoopSemis, _sr, 0, _bufL.Length );
+			var bl = _bufL; var br = _bufR; int sr = _sr; float f = Midi( midi );
+			float bend = vc.BendSemis, bendTime = vc.BendTime, scoop = vc.ScoopSemis;
+			Defer( at, at + dur + BassString.Tail( sr ), ( from, to ) => tuned.Render( bl, br, gL, gR, at, dur, f,
+				amp, gain, muted, bend, bendTime, scoop, sr, from, to ) );
 			return;
 		}
 
@@ -173,8 +175,14 @@ public sealed partial class MusicGen
 		if ( pt.Glide > 0f && legato && _popBassPrev != midi ) from = Midi( _popBassPrev );
 		else if ( vc.BendSemis != 0f ) { from = Midi( midi ) * MathF.Pow( 2f, vc.BendSemis / 12f ); pt.Glide = vc.BendTime / 3f; }
 		pt.Drive = 1f + (pt.Drive - 1f) * MathF.Sqrt( Math.Max( 0f, _c.BassDrive ) / DriveKnobRef );
-		PopSynth.Render( Out( 0f ), _sr, at, dur, Midi( midi ), amp, Math.Clamp( gain, 0f, 1f ),
-			MathF.Sqrt( Math.Max( 0.05f, _c.BassCutoff ) / ToneKnobRef ), 0f, from, pt, Seed( at, midi, 1 ) );
+		{
+			int sr = _sr; float f = Midi( midi ), vel = Math.Clamp( gain, 0f, 1f );
+			float tone = MathF.Sqrt( Math.Max( 0.05f, _c.BassCutoff ) / ToneKnobRef );
+			uint seed = Seed( at, midi, 1 );
+			var patch = pt;
+			Defer( at, at + PopSynth.Length( dur, patch, sr ), ( a, b ) => PopSynth.Render( Out( 0f, a, b ), sr, at, dur, f,
+				amp, vel, tone, 0f, from, patch, seed ) );
+		}
 		_popBassPrev = midi; _popBassEnd = at + dur;
 	}
 }

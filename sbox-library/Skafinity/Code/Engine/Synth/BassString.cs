@@ -56,6 +56,9 @@ readonly struct BassString
 	const float ReleaseRampSec = 0.004f;   // how long the hand takes to land on the string
 	const float TailSec = 0.10f;           // rendered past the note-off, ~-85 dB at ReleaseT60
 
+	/// <summary>Samples a note sounds past its length.</summary>
+	public static int Tail( int sr ) => (int)(TailSec * sr);
+
 	/// <summary>One plucked note. Pure: every input is an argument and the scratch is local, so
 	/// notes render independently in any order. Computes from the note's own start and writes
 	/// only within [<paramref name="clipFrom"/>, <paramref name="clipTo"/>).</summary>
@@ -68,7 +71,7 @@ readonly struct BassString
 		int clipFrom, int clipTo )
 	{
 		if ( dur <= 0 || amp <= 0f || freq <= 0f ) return;
-		int end = Math.Min( Math.Min( bufL.Length, clipTo ), start + dur + (int)(TailSec * sr) );
+		int end = Math.Min( Math.Min( bufL.Length, clipTo ), start + dur + Tail( sr ) );
 		if ( end <= clipFrom ) return;
 		touch = Math.Clamp( touch, 0f, 1f );
 

@@ -106,18 +106,22 @@ public sealed partial class MusicGen
 	int TakesQueued( int first, int tones ) => tones > 0 ? (_events.Count - first) / tones : 0;
 
 	// One chop per take: every tone of the take through one rig, the way one guitarist plays it.
+	// Each take is deferred to the render windows (Defer) with its notes copied out of the queue.
 	void PlayChop( int first, int tones, float vel, float vol )
 	{
 		int takes = TakesQueued( first, tones );
-		var offs = new int[tones];
-		var freqs = new float[tones];
-		var holds = new int[tones];
-		var amps = new float[tones];
+		int sr = _sr;
+		float cutoff = _c.SkankCutoff, drive = _c.SkankDrive, highpass = _c.SkankHighpass;
+		float gain = vol * SkankLevel, send = SkankSend;
 		for ( int t = 0; t < takes; t++ )
 		{
 			int s0 = int.MaxValue;
 			for ( int k = 0; k < tones; k++ ) s0 = Math.Min( s0, _events[first + k * takes + t].Start );
 			if ( s0 >= _bufL.Length ) continue;
+			var offs = new int[tones];
+			var freqs = new float[tones];
+			var holds = new int[tones];
+			var amps = new float[tones];
 			for ( int k = 0; k < tones; k++ )
 			{
 				var ev = _events[first + k * takes + t];
@@ -126,9 +130,14 @@ public sealed partial class MusicGen
 				holds[k] = ev.Dur;
 				amps[k] = ev.P.Amp * tones / vol;
 			}
-			var (buf, used) = SkankGuitar.Chop( offs, freqs, holds, amps, vel, _sr, Seed( s0, tones, t ) );
-			SkankGuitar.Rig( buf, used, _sr, _c.SkankCutoff, _c.SkankDrive, _c.SkankHighpass );
-			Stamp( buf, used, s0, _events[first + t].P.Pan, vol * SkankLevel, SkankSend );
+			uint seed = Seed( s0, tones, t );
+			float pan = _events[first + t].P.Pan;
+			Defer( s0, s0 + SkankGuitar.Length( offs, holds, sr ), ( a, b ) =>
+			{
+				var (buf, used) = SkankGuitar.Chop( offs, freqs, holds, amps, vel, sr, seed );
+				SkankGuitar.Rig( buf, used, sr, cutoff, drive, highpass );
+				Stamp( buf, used, s0, pan, gain, send, a, b );
+			} );
 		}
 	}
 
@@ -138,6 +147,8 @@ public sealed partial class MusicGen
 		int takes = TakesQueued( first, tones );
 		if ( takes == 0 ) return;
 		int rel = (int)(0.01f * _sr) + 1;
+		int sr = _sr;
+		float cutoff = _c.OrganCutoff, drive = OrganDrive, gain = vol * OrganLevel, send = OrganSend;
 		for ( int t = 0; t < takes; t++ )
 		{
 			int s0 = int.MaxValue, end = 0;
@@ -148,25 +159,32 @@ public sealed partial class MusicGen
 				end = Math.Max( end, ev.Start + ev.Dur );
 			}
 			if ( s0 >= _bufL.Length ) continue;
-			var buf = new float[end - s0 + rel];
-			for ( int k = 0; k < tones; k++ )
+			var keys = new NoteEvent[tones];
+			for ( int k = 0; k < tones; k++ ) keys[k] = _events[first + k * takes + t];
+			int len = end - s0 + rel, take = t;
+			float pan = _events[first + t].P.Pan;
+			Defer( s0, s0 + len, ( a, b ) =>
 			{
-				var ev = _events[first + k * takes + t];
-				// Two takes are two microphones on one rotary speaker, a quarter turn apart.
-				SkankOrgan.Key( buf, ev.Start - s0, ev.Start, ev.Dur, _sr, ev.Freq, ev.P.Amp * tones / vol,
-					ev.P.Vibrato, ev.P.VibDepth, t * 0.25f, Seed( ev.Start, k, t ) );
-			}
-			SkankOrgan.Cabinet( buf, buf.Length, _sr, _c.OrganCutoff, OrganDrive );
-			Stamp( buf, buf.Length, s0, _events[first + t].P.Pan, vol * OrganLevel, OrganSend );
+				var buf = new float[len];
+				for ( int k = 0; k < keys.Length; k++ )
+				{
+					var ev = keys[k];
+					// Two takes are two microphones on one rotary speaker, a quarter turn apart.
+					SkankOrgan.Key( buf, ev.Start - s0, ev.Start, ev.Dur, sr, ev.Freq, ev.P.Amp * tones / vol,
+						ev.P.Vibrato, ev.P.VibDepth, take * 0.25f, Seed( ev.Start, k, take ) );
+				}
+				SkankOrgan.Cabinet( buf, buf.Length, sr, cutoff, drive );
+				Stamp( buf, buf.Length, s0, pan, gain, send, a, b );
+			} );
 		}
 	}
 
-	void Stamp( float[] buf, int n, int at, float pan, float gain, float send )
+	void Stamp( float[] buf, int n, int at, float pan, float gain, float send, int from, int to )
 	{
 		StereoGains( pan, out float gL, out float gR );
-		var o = Out( send );
-		int end = Math.Min( _bufL.Length, at + n );
-		for ( int i = Math.Max( 0, at ); i < end; i++ )
+		var o = Out( send, from, to );
+		int end = Math.Min( to, at + n );
+		for ( int i = Math.Max( from, at ); i < end; i++ )
 		{
 			float v = buf[i - at] * gain;
 			o.Add( i, v * gL, v * gR );

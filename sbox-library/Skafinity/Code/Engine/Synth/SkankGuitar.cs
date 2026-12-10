@@ -52,6 +52,16 @@ static class SkankGuitar
 	/// <summary>Ring-out past a chop's release before the buffer is cut, seconds.</summary>
 	const float ChopTail = 0.4f;
 
+	/// <summary>The length of the buffer <see cref="Chop"/> returns: every string of the stroke
+	/// and the tail after the hand lifts.</summary>
+	public static int Length( int[] offs, int[] holds, int sr )
+	{
+		int span = 0;
+		for ( int k = 0; k < offs.Length; k++ ) span = Math.Max( span, offs[k] + holds[k] );
+		int strings = offs.Length + DeadStrings.Length;
+		return span + strings * Math.Max( 1, (int)(StrumStep * sr) ) + (int)(ChopTail * sr);
+	}
+
 	/// <summary>
 	/// One chop, before the rig: the chord tones (<paramref name="offs"/> samples into the returned
 	/// buffer, each held <paramref name="holds"/> samples at strike level <paramref name="amps"/>)
@@ -65,15 +75,13 @@ static class SkankGuitar
 		int tones = freqs.Length;
 		int step = Math.Max( 1, (int)(StrumStep * sr) );
 		int strings = tones + DeadStrings.Length;
-		int span = 0;
 		float low = float.MaxValue, mean = 0f;
 		for ( int k = 0; k < tones; k++ )
 		{
-			span = Math.Max( span, offs[k] + holds[k] );
 			low = Math.Min( low, freqs[k] );
 			mean += amps[k] / tones;
 		}
-		var buf = new float[span + strings * step + (int)(ChopTail * sr)];
+		var buf = new float[Length( offs, holds, sr )];
 		int used = 0;
 		for ( int k = 0; k < tones; k++ )
 		{

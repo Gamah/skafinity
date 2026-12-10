@@ -107,13 +107,15 @@ public sealed partial class MusicGen
 			Cutoff = _c.RhythmGtrCutoff, Drive = drive, Pan = 0f,
 		} );
 		// The pitched render (Synth/Render.cs) does not dispatch on GuitarModel, so each take is
-		// synthesised here at compose time, the way the kit is, and its queued event stays behind
-		// as the score's record of the note at an amplitude nothing can hear.
+		// deferred to the render windows (Defer), and its queued event stays behind as the score's
+		// record of the note at an amplitude nothing can hear.
 		var rig = RhythmGtrRig( _genre );
+		float send = RhythmGtrSend; int sr = _sr;
 		for ( int k = first; k < _events.Count; k++ )
 		{
 			var ev = _events[k];
-			GuitarSynth.Render( Out( RhythmGtrSend ), ev, rig, _sr, 0, _bufL.Length );
+			var note = ev;
+			Defer( note.Start, note.Start + note.Dur, ( a, b ) => GuitarSynth.Render( Out( send, a, b ), note, rig, sr, a, b ) );
 			if ( ev.P.Amp > 0f ) ev.P = new Patch { Voices = 1, Amp = 1e-30f, Cutoff = 100f };
 			_events[k] = ev;
 		}

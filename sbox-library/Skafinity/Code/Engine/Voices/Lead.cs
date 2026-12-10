@@ -370,8 +370,10 @@ public sealed partial class MusicGen
 		pt.Decay = (float)Math.Max( 0.05, decaySec );
 		// One take at the song's lead pan: doubling a solo line into two detuned takes beats on
 		// held notes and smears pitch on runs. Width is for the chordal voices.
-		PopSynth.Render( Out( LeadGtrSend ), _sr, at, dur, freq, amp, 0.8f, _c.LeadGtrCutoff / LeadGtrToneDefault,
-			_leadPan, from, pt, Seed( at, midi, 2 ) );
+		float send = LeadGtrSend, cut = _c.LeadGtrCutoff / LeadGtrToneDefault, pan = _leadPan;
+		int sr = _sr; uint seed = Seed( at, midi, 2 );
+		Defer( at, at + PopSynth.Length( dur, pt, sr ), ( a, b ) => PopSynth.Render( Out( send, a, b ), sr, at, dur, freq,
+			amp, 0.8f, cut, pan, from, pt, seed ) );
 	}
 
 	// Which voice takes the ska lead — a weighted draw, or the config's override. The draw is
@@ -414,17 +416,20 @@ public sealed partial class MusicGen
 		} );
 	}
 
-	/// <summary>Synthesise a modelled lead note straight into the song's buffers, as the kit is.
+	/// <summary>Record a modelled lead note for the render windows.
 	///
 	/// The pitched-note queue (<see cref="NoteEvent"/>) carries a subtractive <see cref="Patch"/>
-	/// and nothing else, so the note is rendered here, during the plan, rather than in a
-	/// <see cref="RenderPitchedRange"/> window. A zero-length event with the note's start, pitch and
+	/// and nothing else, so the note is deferred (<see cref="Defer"/>) rather than queued. A zero-length event with the note's start, pitch and
 	/// level still goes on the queue, because the score, the onset and the grid diagnostics read
 	/// the lead's notes off it; at zero length the window renderer writes nothing for it.</summary>
 	void EmitLead( in LeadNote n )
 	{
 		if ( n.Start < 0 || n.Dur <= 0 ) return;
 		_events.Add( new NoteEvent { Start = n.Start, Dur = 0, Freq = n.Freq, P = new Patch { Amp = n.Amp, Voices = 1 } } );
-		LeadSynth.Render( n, Out( n.Model == LeadModel.Guitar ? LeadGtrSend : MelodySend ), 0, _bufL.Length, _sr );
+		var note = n;
+		float send = n.Model == LeadModel.Guitar ? LeadGtrSend : MelodySend;
+		int sr = _sr;
+		Defer( note.Start, note.Start + note.Dur + LeadSynth.Tail( note, sr ),
+			( a, b ) => LeadSynth.Render( note, Out( send, a, b ), a, b, sr ) );
 	}
 }

@@ -33,6 +33,9 @@ static class PopSynth
 {
 	const int MaxVoices = 9;
 
+	/// <summary>Samples a note held <paramref name="hold"/> sounds for, its release included.</summary>
+	public static int Length( int hold, in PopTone t, int sr ) => hold + Math.Max( 1, (int)(t.Release * sr) );
+
 	/// <summary>Add one note into <paramref name="o"/>. <paramref name="tone"/>
 	/// scales the cutoff (1 = the patch as written); <paramref name="vel"/> 0..1 opens the filter
 	/// envelope. <paramref name="fromFreq"/> &gt; 0 glides in from that pitch.</summary>
@@ -40,7 +43,7 @@ static class PopSynth
 		float vel, float tone, float pan, float fromFreq, in PopTone t, uint seed )
 	{
 		int rel = Math.Max( 1, (int)(t.Release * sr) );
-		int end = Math.Min( o.Length, start + hold + rel );
+		int end = Math.Min( o.Length, start + Length( hold, t, sr ) );
 		if ( end <= start || amp <= 0f ) return;
 		amp *= t.Level;
 

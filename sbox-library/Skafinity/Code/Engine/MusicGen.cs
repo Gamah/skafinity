@@ -287,7 +287,7 @@ public sealed partial class MusicGen
 	/// real mechanism rather than a stand-in.
 	///
 	/// The caller reads <see cref="AuditionBuffers"/> and does NOT call <c>Master()</c>: the
-	/// master bus peak-normalizes, and a per-line normalize would return every candidate at the
+	/// master bus normalizes, and a per-line normalize would return every candidate at the
 	/// same level and quietly delete the whole velocity half of the script.</summary>
 	internal static MusicGen ForAudition( Config c, double seconds, int bpm )
 	{
@@ -312,8 +312,14 @@ public sealed partial class MusicGen
 		return g;
 	}
 
-	/// <summary>The audition's raw, pre-master buffers.</summary>
-	internal (float[] L, float[] R) AuditionBuffers() => (_bufL, _bufR);
+	/// <summary>The audition's raw, pre-master buffers, with the modelled notes its lines
+	/// deferred rendered in (one window, the whole buffer).</summary>
+	internal (float[] L, float[] R) AuditionBuffers()
+	{
+		foreach ( var d in _deferred ) d.Render( 0, _bufL.Length );
+		_deferred.Clear();
+		return (_bufL, _bufR);
+	}
 
 	/// <summary>The audition's time base — a line asks it for the sample position of a tick, the
 	/// same way a voice does.</summary>

@@ -77,4 +77,7 @@ public sealed partial class MusicGen
 
 	/// <summary>The bus a voice writes to, at its send level.</summary>
 	Bus Out( float send ) => new( _bufL, _bufR, _send, send );
+
+	/// <summary>As <see cref="Out(float)"/>, writing only inside one render window.</summary>
+	Bus Out( float send, int from, int to ) => new( _bufL, _bufR, _send, send, from, to );
 }

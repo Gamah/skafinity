@@ -22,6 +22,12 @@ public sealed partial class MusicGen
 		from = Math.Max( 0, from );
 		to = Math.Min( _bufL.Length, to );
 		if ( to <= from ) return;
+		var deferred = _deferred;
+		for ( int k = 0; k < deferred.Count; k++ )
+		{
+			var d = deferred[k];
+			if ( d.End > from && d.Start < to ) d.Render( from, to );
+		}
 		var ph = new double[8];
 		var inc = new double[8];
 		var events = _events;
@@ -37,6 +43,27 @@ public sealed partial class MusicGen
 			if ( end <= from || ev.Start >= to ) continue; // no overlap with this window
 			RenderEvent( ev, from, to, ph, inc );
 		}
+	}
+
+	/// <summary>A modelled note the plan recorded rather than synthesised: what it covers, and how
+	/// to render it into one window. The instrument models are not <see cref="Patch"/> voices, but
+	/// each computes from its note's own start and writes only inside the window it is given, so
+	/// they render in the same windows as the patches, in the order the plan recorded them.
+	/// <see cref="End"/> may overshoot; it only decides which windows run the note.</summary>
+	readonly struct Deferred
+	{
+		public readonly int Start, End;
+		public readonly Action<int, int> Render;
+		public Deferred( int start, int end, Action<int, int> render ) { Start = start; End = end; Render = render; }
+	}
+
+	readonly List<Deferred> _deferred = new();
+
+	/// <summary>Record a modelled note for the windows. Everything <paramref name="render"/> reads
+	/// must be captured by value now: it runs after the plan, on several threads at once.</summary>
+	void Defer( int start, int end, Action<int, int> render )
+	{
+		if ( end > start ) _deferred.Add( new Deferred( Math.Max( 0, start ), end, render ) );
 	}
 
 	// One pitched note. Computes from the note's own start (the running filter / breath

@@ -74,29 +74,41 @@ public sealed partial class MusicGen
 		RenderPatch( start, dur, freq, new Patch { Voices = 1, Amp = amp, Decay = 1e-6 }, mono: true );
 		if ( amp <= 0f ) return;
 
-		// The models are not Patch voices, so they are synthesised here, straight into the buffer,
-		// the way the kit is. Not double-tracked: the keys sound their whole voicing at once, and a
+		// The models are not Patch voices, so they are deferred to the render windows (Defer). Not
+		// double-tracked: the keys sound their whole voicing at once, and a
 		// second detuned take of every chord tone beats like an out-of-tune keyboard.
 		// TONE spans 500..8000 Hz; the models take it as a 0..1 brightness on a log scale.
 		float bright = Math.Clamp( MathF.Log( _c.KeysCutoff / 500f ) / MathF.Log( 16f ), 0f, 1f );
-		int n = _bufL.Length;
+		int sr = _sr;
+		float send = KeysSend, v = Math.Clamp( vel, 0f, 1f );
 		switch ( tone.Model )
 		{
 			case KeysModel.Organ:
-				KeysOrgan.Render( Out( KeysSend ), _sr, start, dur, freq, amp, KeysDriveFor(), bright,
-					tone.Organ, 0, n );
+			{
+				var organ = tone.Organ;
+				float drive = KeysDriveFor();
+				Defer( start, start + dur + KeysOrgan.Tail( sr ), ( a, b ) => KeysOrgan.Render( Out( send, a, b ), sr,
+					start, dur, freq, amp, drive, bright, organ, a, b ) );
 				break;
+			}
 			case KeysModel.Piano:
-				KeysPiano.Render( Out( KeysSend ), _sr, start, dur, midi, freq, amp, Math.Clamp( vel, 0f, 1f ),
-					bright, tone.Piano, 0, n );
+			{
+				var piano = tone.Piano;
+				Defer( start, start + dur + KeysPiano.Tail( sr ), ( a, b ) => KeysPiano.Render( Out( send, a, b ), sr,
+					start, dur, midi, freq, amp, v, bright, piano, a, b ) );
 				break;
+			}
 			default:
+			{
 				var pt = arp ? PopTones.Arp[_popArp] : PopTones.Pad[_popPad];
 				// PLUCK past halfway turns the held pad into a stab that dies within its own length.
 				if ( !arp && !ring ) { pt.Sustain = 0f; pt.Decay = 0.4f * dur / _sr; }
-				PopSynth.Render( Out( KeysSend ), _sr, start, dur, freq, amp,
-					Math.Clamp( vel, 0f, 1f ), _c.KeysCutoff / KeysToneRef, 0f, 0f, pt, Seed( start, midi, 0 ) );
+				float cut = _c.KeysCutoff / KeysToneRef;
+				uint seed = Seed( start, midi, 0 );
+				Defer( start, start + PopSynth.Length( dur, pt, sr ), ( a, b ) => PopSynth.Render( Out( send, a, b ), sr,
+					start, dur, freq, amp, v, cut, 0f, 0f, pt, seed ) );
 				break;
+			}
 		}
 	}
 
