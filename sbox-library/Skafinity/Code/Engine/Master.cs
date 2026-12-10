@@ -30,8 +30,8 @@ public sealed partial class MusicGen
 
 		for ( int i = 0; i < total; i++ )
 		{
-			_bufL[i] = (float)Math.Tanh( _bufL[i] * pre );
-			_bufR[i] = (float)Math.Tanh( _bufR[i] * pre );
+			_bufL[i] = MathF.Tanh( _bufL[i] * pre );
+			_bufR[i] = MathF.Tanh( _bufR[i] * pre );
 		}
 
 		Limiter.Process( _bufL, _bufR, _sr, _c.MasterLoudness, _c.MasterPeak );

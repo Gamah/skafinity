@@ -41,14 +41,20 @@ static class Reverb
 		var w = new int[N];
 		var g = new float[N];
 		var lp = new float[N];
-		var modW = new double[N];
+		// Each line's modulation as a rotating phasor: sin and cos advanced by one rotation per
+		// sample, the same sine Math.Sin would give, without a Sin per line per sample.
+		var modS = new double[N];
+		var modC = new double[N];
+		var rotS = new double[N];
+		var rotC = new double[N];
 		int mod = 2 * (int)(ModDepthMs * 0.001f * sr) + 4;
 		for ( int k = 0; k < N; k++ )
 		{
 			len[k] = LineMs[k] * room.Size * 0.001f * sr;
 			lines[k] = new float[(int)len[k] + mod + 2];
 			g[k] = MathF.Pow( 10f, -3f * len[k] / (Math.Max( 0.1f, room.Rt60 ) * sr) );
-			modW[k] = 2 * Math.PI * (0.31 + 0.13 * k) / sr;
+			double wk = 2 * Math.PI * (0.31 + 0.13 * k) / sr;
+			modC[k] = 1; rotS[k] = Math.Sin( wk ); rotC[k] = Math.Cos( wk );
 		}
 		float dampA = 1f - MathF.Exp( -2f * MathF.PI * room.Bright / sr );
 		float hpA = MathF.Exp( -2f * MathF.PI * SendHighpass / sr );
@@ -90,7 +96,10 @@ static class Reverb
 			for ( int k = 0; k < N; k++ )
 			{
 				var b = lines[k];
-				double rd = w[k] - len[k] - depth * (1 + Math.Sin( modW[k] * i ));
+				double rd = w[k] - len[k] - depth * (1 + modS[k]);
+				double ms = modS[k];
+				modS[k] = ms * rotC[k] + modC[k] * rotS[k];
+				modC[k] = modC[k] * rotC[k] - ms * rotS[k];
 				while ( rd < 0 ) rd += b.Length;
 				int r0 = (int)rd; float fr = (float)(rd - r0);
 				int r1 = r0 + 1 >= b.Length ? 0 : r0 + 1;

@@ -54,6 +54,8 @@ static class PopSynth
 		var gl = new float[saws];
 		var gr = new float[saws];
 		var drift = new float[saws + 2];
+		var incs = new double[saws];
+		double baseIncNow = 0;
 		var driftV = new float[saws + 2];
 		uint s = seed | 1u;
 		for ( int k = 0; k < saws + 2; k++ ) ph[k] = Rand( ref s );
@@ -103,17 +105,22 @@ static class PopSynth
 				bend += t.VibCents / 1200f * Math.Min( 1f, (i - vibDelay) / (float)vibRamp )
 					* (float)Math.Sin( vibW * i );
 
+			// Pitch moves only by drift, vibrato and glide, all far slower than 8 samples, so each
+			// oscillator's increment is recomputed at the rate the ladder's cutoff is.
+			bool repitch = (i & 7) == 0;
 			float saw = 0f, sl = 0f, sr2 = 0f;
 			for ( int k = 0; k < saws; k++ )
 			{
 				drift[k] += (driftV[k] - drift[k]) * driftSlew;
-				double inc = freq * Math.Pow( 2.0, bend + (off[k] + drift[k]) / 1200.0 ) / sr;
+				if ( repitch ) incs[k] = freq * Math.Pow( 2.0, bend + (off[k] + drift[k]) / 1200.0 ) / sr;
+				double inc = incs[k];
 				float v = BlepOsc( 1, ph[k], inc ) * sawNorm;
 				ph[k] += inc; if ( ph[k] >= 1 ) ph[k] -= 1;
 				sl += v * gl[k]; sr2 += v * gr[k];
 				saw += v;
 			}
-			double baseInc = freq * Math.Pow( 2.0, bend + drift[saws] / 1200.0 ) / sr;
+			if ( repitch ) baseIncNow = freq * Math.Pow( 2.0, bend + drift[saws] / 1200.0 ) / sr;
+			double baseInc = baseIncNow;
 			float pulse = 0f;
 			if ( t.Pulse > 0f )
 			{
