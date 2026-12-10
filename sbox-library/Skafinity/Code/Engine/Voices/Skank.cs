@@ -39,8 +39,12 @@ public sealed partial class MusicGen
 		new[] { (0, 0f, 1f) },                                        // the chop
 		new[] { (-1, 0.8f, 0.6f), (0, 0.8f, 1f), (1, 0.8f, 0.6f) },   // the bubble, "a-chk-a"
 		new[] { (0, 0.8f, 1f), (1, 0.8f, 0.7f) },                     // the chop and its echo, "chk-a"
-		new[] { (-1, 0.8f, 0.7f), (0, 0.8f, 1f) },                    // a grace into the chop, "a-chk"
 	};
+
+	/// <summary>The shapes each instrument draws from. A guitar's second stroke comes after the chop,
+	/// on the way back up; a full chord struck before it is a flam, not a skank, so the bubble's
+	/// lead-in is the organ's alone.</summary>
+	internal static readonly int[] SkankShapes = { 0, 2 }, OrganShapes = { 0, 1, 2 };
 
 	void RenderSkankBar( List<Hit> hits, int chord, Rng exprRng, bool plain )
 	{
