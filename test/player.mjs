@@ -158,8 +158,14 @@ function invariantHolds(p, pool) {
   await p.play();
   check('a play boots the engine and starts the sequence', p.ready && p.playing);
   check('the look-ahead is claimed up front', p.gen.claimed.size >= 4, `claimed ${[...p.gen.claimed].join(',')}`);
-  check('the pool got the work', pool.slots.filter((s) => s.busy).length === 3);
+  check('while nothing is audible only the song wanted first renders',
+    pool.slots.filter((s) => s.busy).map((s) => s.n).join(',') === String(p.n),
+    pool.slots.map((s) => `${s.n}:${s.busy}`).join(','));
   check('the queue invariant holds while rendering', invariantHolds(p, pool));
+  liveWorkers().find((w) => w.jobs.length).finishOne();
+  await wait(30);
+  check('the look-ahead starts once it lands', pool.slots.filter((s) => s.busy).length === 3,
+    pool.slots.map((s) => `${s.n}:${s.busy}`).join(','));
 
   for (const w of liveWorkers()) w.finishAll();
   await wait(30);
@@ -320,6 +326,8 @@ function invariantHolds(p, pool) {
   await p.play();
   const at = p.displayN;
   const worker = (k) => pool.slots.find((s) => s.busy && s.n === k)?.worker;
+  worker(at).finishOne();                       // the audible one lands, and the look-ahead starts
+  await wait(30);
   const seen = [];
   p.addEventListener('render', (e) => seen.push(e.detail));
   worker(at + 1).progress(0.5);
@@ -330,18 +338,53 @@ function invariantHolds(p, pool) {
   check('…and shows on the timeline row',
     p.timeline().find((r) => r.position === at + 1).progress === 0.5);
   check('a row still waiting for a worker has no progress',
-    p.timeline().find((r) => r.position === at + 3).progress === null);
+    p.timeline().find((r) => r.position === at + 4).progress === null);
 
   // Every slot is busy with this player's own renders; a seek to a song still queued must not wait
   // for them to land first.
-  const target = at + 3;
-  worker(at).finishOne();                       // the audible one lands; its slot takes the next job
+  const target = at + 4;
   p.seekTo(target);
   check('a seek onto a queued song puts a worker on it', pool.slots.some((s) => s.busy && s.n === target),
     pool.slots.map((s) => s.n).join(','));
   check('…taken from the render with the least done', pool.slots.some((s) => s.busy && s.n === at + 1),
     pool.slots.map((s) => s.n).join(','));
   p.destroy();
+}
+
+// A song that lands after the moment it was due starts when it lands, from its top: a start time in
+// the past would put the position and the crossfades that far into the song.
+{
+  allWorkers.length = 0;
+  const pool = new RenderPool(() => new FakeWorker(), 3);
+  const p = makePlayer({ pool });
+  await p.play();
+  p.ctx.currentTime = 40;                       // the render took 40 s
+  liveWorkers().find((w) => w.jobs.length).finishOne();
+  await wait(30);
+  check('a song that landed late starts now', p.current && p.current.startTime >= 40,
+    JSON.stringify(p.current));
+  check('…from its top', p.position().time === 0, JSON.stringify(p.position()));
+  p.destroy();
+}
+
+// A song behind the one asked for is only wanted again by a Prev, so it gives up its worker before a
+// song ahead of it, even one with less done.
+{
+  allWorkers.length = 0;
+  const pool = new RenderPool(() => new FakeWorker(), 2);
+  const gen = new GenQueue();
+  const player = { gen, displayN: 0,
+    _takeJob() { const n = gen.take(); return n === undefined ? null : { n, msg: { type: 'gen', n } }; } };
+  pool.register(player);
+  for (const n of [2, 6]) gen.want(n);
+  pool.dispatch();
+  pool.slots.find((s) => s.n === 2).progress = 0.8;
+  pool.slots.find((s) => s.n === 6).progress = 0.1;
+  gen.want(4);
+  pool.preemptFor(player, 4);
+  check('a song behind the one asked for gives up its worker first',
+    pool.slots.map((s) => s.n).sort().join(',') === '4,6', pool.slots.map((s) => s.n).join(','));
+  pool.unregister(player);
 }
 
 // ── Two widgets, one pool ──────────────────────────────────────────────────────

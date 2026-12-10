@@ -666,6 +666,9 @@ export class SkafinityPlayer extends EventTarget {
   // Called by the pool when a worker is free. Returns the next job or null.
   _takeJob() {
     if (this.destroyed || !this.mod) return null;
+    // While nothing is audible the song wanted next is the only work: look-ahead rendering beside
+    // it competes for the machine and makes the listener wait longer for the one they asked for.
+    if (this.playing && !this.current && this.gen.queue[0] !== this.nextN) return null;
     const nn = this.gen.take();
     if (nn === undefined) return null;
     return {
@@ -924,8 +927,14 @@ export class SkafinityPlayer extends EventTarget {
       // The resume offset belongs to the first song of the sequence and to nothing after it.
       const offset = this.firstScheduled ? 0 : this.pendingOffset;
       this.pendingOffset = 0;
+      // A song that landed after the moment it was due starts now, not in the past: Web Audio would
+      // play it from the top anyway, while the position and the crossfades are arithmetic on the
+      // start time and would all run that far ahead. Nothing is left to cross from, so it fades up.
+      const soonest = this.ctx.currentTime + 0.06;
+      const late = this.nextTime < soonest;
+      if (late) this.nextTime = soonest;
       try {
-        nextStart = this.scheduleOneSong(buffer, this.nextN, this.nextTime, !this.firstScheduled, offset);
+        nextStart = this.scheduleOneSong(buffer, this.nextN, this.nextTime, !this.firstScheduled || late, offset);
       } catch (e) {
         this.emit('error', { error: e });
         nextStart = this.nextTime + buffer.duration * LOOPS_PER_SONG;  // still advance, don't wedge
@@ -936,6 +945,8 @@ export class SkafinityPlayer extends EventTarget {
       this.nextN++;
     }
     for (let k = this.nextN; k <= this.nextN + AHEAD_COUNT; k++) this.requestSong(k);
+    // Look-ahead held back while nothing was audible (see _takeJob) can go now.
+    this.pool.dispatch();
   }
 
   // HARD restart — for base changes (new seed/tag/genre/vibe edit) that invalidate the whole

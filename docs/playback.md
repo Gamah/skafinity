@@ -18,7 +18,12 @@ un-namespaced storage key belongs above it, not in it, and `test/player.mjs` ass
   `copyToChannel` stalls the host page at every song boundary. While it copies, the claim is
   already released and `landing` is what keeps the index from re-rendering.
 - **Look-ahead:** `AHEAD_COUNT` songs are kept pre-rendered by a pool of **Web Workers**, each its
-  own runtime instance, so a render never janks the UI.
+  own runtime instance, so a render never janks the UI. **While nothing is audible none of it is
+  dispatched** (`_takeJob`): the song wanted next is the only work, so it has the machine to itself,
+  and the look-ahead starts when it lands.
+- **A song that lands after it was due starts when it lands**, fading up from silence (`pump`).
+  `position()` and every crossfade are arithmetic on the start time, so a start in the past puts
+  them all that far into the song while Web Audio plays it from the top.
 - **A render reports its progress** while it runs: the engine calls `GenerateSamples`' progress
   callback per bar of the plan and through the room, `wasm/Exports.cs` hands it to a
   `[JSImport]`, and the worker posts each fraction straight on, because `postMessage` does not
