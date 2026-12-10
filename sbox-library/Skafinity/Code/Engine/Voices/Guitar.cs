@@ -145,7 +145,7 @@ public sealed partial class MusicGen
 			PickupPos = 0.16f, PickupHz = 3800f, PickupQ = 1.2f,
 			Gain = 0.25f, TightHz = 150f, TightDb = 0f, Bias = 0.1f, MidHz = 800f, MidDb = -1f,
 			CabLowHz = 70f, ThumpDb = 3f, DipHz = 1500f, DipDb = 0f,
-			PresenceHz = 3000f, PresenceDb = 3f, CabHighHz = 6500f, Level = 1.8f,
+			PresenceHz = 3000f, PresenceDb = 3f, CabHighHz = 6500f, Level = 2.37f,
 		},
 		3 => new GuitarRig   // metal: high-gain humbucker, tight and scooped
 		{
@@ -154,7 +154,7 @@ public sealed partial class MusicGen
 			PickupPos = 0.12f, PickupHz = 2400f, PickupQ = 1.2f,
 			Gain = 1f, TightHz = 400f, TightDb = -2f, Bias = 0.2f, MidHz = 900f, MidDb = -4f,
 			CabLowHz = 70f, ThumpDb = 7f, DipHz = 1300f, DipDb = -4f,
-			PresenceHz = 3000f, PresenceDb = -1f, CabHighHz = 3800f, Level = 0.9f,
+			PresenceHz = 3000f, PresenceDb = -1f, CabHighHz = 3800f, Level = 1.27f,
 		},
 		4 => new GuitarRig   // punk: an open crunch, less gain than rock, with the body left in
 		{
@@ -163,7 +163,7 @@ public sealed partial class MusicGen
 			PickupPos = 0.2f, PickupHz = 2400f, PickupQ = 1.1f,
 			Gain = 0.3f, TightHz = 150f, TightDb = 0f, Bias = 0.25f, MidHz = 1000f, MidDb = 0f,
 			CabLowHz = 70f, ThumpDb = 8f, DipHz = 1300f, DipDb = -1f,
-			PresenceHz = 2800f, PresenceDb = 0f, CabHighHz = 4200f, Level = 0.98f,
+			PresenceHz = 2800f, PresenceDb = 0f, CabHighHz = 4200f, Level = 1.37f,
 		},
 		_ => new GuitarRig   // rock and ska-punk's chorus: humbucker crunch into a 4x12
 		{
@@ -172,7 +172,7 @@ public sealed partial class MusicGen
 			PickupPos = 0.22f, PickupHz = 2400f, PickupQ = 1.1f,
 			Gain = 0.2f, TightHz = 150f, TightDb = -1f, Bias = 0.2f, MidHz = 700f, MidDb = 0f,
 			CabLowHz = 80f, ThumpDb = 6f, DipHz = 1300f, DipDb = -2f,
-			PresenceHz = 2800f, PresenceDb = 1f, CabHighHz = 4800f, Level = 1.08f,
+			PresenceHz = 2800f, PresenceDb = 1f, CabHighHz = 4800f, Level = 1.46f,
 		},
 	};
 

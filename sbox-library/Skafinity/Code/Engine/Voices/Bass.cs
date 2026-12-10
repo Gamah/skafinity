@@ -32,7 +32,7 @@ public sealed partial class MusicGen
 	// after changing a bass pattern, its sustain or its instrument.
 	float BassLevel() => _genre switch
 	{
-		0 => 1.20f, 1 => 1.57f, 2 => 1.22f, 3 => 2.12f, 4 => 1.44f, _ => 0.70f,
+		0 => 1.73f, 1 => 2.05f, 2 => 1.52f, 3 => 3.03f, 4 => 2.01f, _ => 0.96f,
 	};
 
 	// The vibe's BASS TONE and DRIVE knobs, as multipliers on the instrument's own tone and drive,

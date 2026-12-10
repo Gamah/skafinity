@@ -50,11 +50,11 @@ public sealed partial class MusicGen
 	static readonly KeysTone[] KeysTones =
 	{
 		new() { Model = KeysModel.Organ, Level = 1f, Organ = RockOrgan },
-		new() { Model = KeysModel.Organ, Level = 0.238f, Organ = RockOrgan },
-		new() { Model = KeysModel.Piano, Level = 1.16f, Piano = new() { Detune = 9f, Thump = 0.15f } },
+		new() { Model = KeysModel.Organ, Level = 0.314f, Organ = RockOrgan },
+		new() { Model = KeysModel.Piano, Level = 1.49f, Piano = new() { Detune = 9f, Thump = 0.15f } },
 		new() { Model = KeysModel.Organ, Level = 1f, Organ = RockOrgan },
 		new() { Model = KeysModel.Organ, Level = 1f, Organ = RockOrgan },
-		new() { Model = KeysModel.Pop, Level = 1.066f },
+		new() { Model = KeysModel.Pop, Level = 1.36f },
 	};
 
 	void EmitKeys( int tick, int durTicks, int midi, float vel, bool ring, int voices, bool arp = false )
