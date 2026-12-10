@@ -31,14 +31,15 @@ public sealed partial class MusicGen
 
 	/// <summary>What the comp plays around each hit of the song's own figure, drawn per song
 	/// (<c>_compShape</c>) whichever instrument has it: (offset and length in sixteenths, velocity),
-	/// a length of 0 being the CHOP knob's. Every shape is built on the offbeat, which is what keeps
-	/// it ska; loud, hemiola and ornament bars play their hits as plain chops.</summary>
+	/// a length of 0 being the CHOP knob's. Every shape plays the offbeat itself: without it, the
+	/// sixteenths around it read as displaced rather than as ska. Loud, hemiola and ornament bars
+	/// play their hits as plain chops.</summary>
 	static readonly (int At, float Len, float Vel)[][] CompShapes =
 	{
-		new[] { (0, 0f, 1f) },                       // the chop
-		new[] { (-1, 0.8f, 0.85f), (1, 0.8f, 1f) },  // the bubble: the sixteenths either side of it
-		new[] { (0, 0.8f, 1f), (1, 0.8f, 0.7f) },    // the chop and its echo, "chk-a"
-		new[] { (-1, 0.8f, 0.7f), (0, 0.8f, 1f) },   // a grace into the chop, "a-chk"
+		new[] { (0, 0f, 1f) },                                        // the chop
+		new[] { (-1, 0.8f, 0.6f), (0, 0.8f, 1f), (1, 0.8f, 0.6f) },   // the bubble, "a-chk-a"
+		new[] { (0, 0.8f, 1f), (1, 0.8f, 0.7f) },                     // the chop and its echo, "chk-a"
+		new[] { (-1, 0.8f, 0.7f), (0, 0.8f, 1f) },                    // a grace into the chop, "a-chk"
 	};
 
 	void RenderSkankBar( List<Hit> hits, int chord, Rng exprRng, bool plain )
@@ -56,8 +57,10 @@ public sealed partial class MusicGen
 		foreach ( var h in hits )
 			foreach ( var (at, len, v) in shape )
 			{
+				// Adjacent hits' shapes meet on the sixteenth between them: it is played once.
 				int tick = h.Tick + at * Six;
-				if ( tick < 0 ) continue;
+				if ( tick < 0 || tick <= _compLastTick ) continue;
+				_compLastTick = tick;
 				int span = len > 0f ? (int)(len * Six)
 					: (int)(Timing.TicksPerEighth * Math.Clamp( _c.SkankChop, 0.15f, 1f ));
 				float vel = h.Vel * v;

@@ -94,6 +94,7 @@ public sealed partial class MusicGen
 		var plan = Harmony.PlanVoiceLeading( _scale, _prog, _voicing );
 		_vlShift = plan.Shift; _vlRot = plan.Rot;
 		_endingPrev = null;
+		_compLastTick = -1;
 		_rootMidi = 28 + rng.Int( 8 );                    // E1..B1 bass root
 		// Which horn/organ voice takes the ska lead, weighted by the config. Rolled for every
 		// genre so the draw count doesn't depend on the genre; only ska reads the result (the

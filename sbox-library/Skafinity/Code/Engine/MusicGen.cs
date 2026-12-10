@@ -488,6 +488,8 @@ public sealed partial class MusicGen
 	bool _compOrgan;
 	/// <summary>What ska's comp plays around each hit (MusicGen.CompShapes), drawn per song.</summary>
 	int _compShape;
+	/// <summary>The tick of the comp's last note, so two hits' shapes never play one sixteenth twice.</summary>
+	int _compLastTick;
 	/// <summary>Pop's patch for each synth part (PopTones), drawn per song.</summary>
 	int _popBass, _popPad, _popArp, _popLead;
 	/// <summary>The pop bass's last note, for gliding into one played legato.</summary>
