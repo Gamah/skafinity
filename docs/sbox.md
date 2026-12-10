@@ -4,8 +4,8 @@ The s&box-only half of the library: `SkafinityPlayer`, the console commands, the
 and what the whitelist and the static usings do to `Code/Engine/` on a build that cannot be run here.
 
 **Keep the engine surface the s&box side uses stable.** That surface is `MusicGen.{Config, Channels,
-BeginPlan, WavFromSamples}`, the plan's `RenderPitchedRange`, `FinishStereo`, `SampleRate`,
-`TotalSamples` and `Explain`, plus `VibeCodec` and `SeedCodec`. When changing engine internals,
+GenerateSamples, BeginPlan, WavFromSamples}`, the plan's `Explain`, plus `VibeCodec` and
+`SeedCodec`. When changing engine internals,
 grep `Code/SkafinityPlayer.cs`, `Code/SkafinityCommands.cs` and `Code/UI/` for what they reference.
 
 **`Code/SkafinityCommands.cs` is how the s&box side gets tried at all.** The board ships no launcher
@@ -41,8 +41,8 @@ can fail on a build we cannot run.** `(int[])a.Clone()` — the obvious way to c
 `SB1000: … is not allowed when whitelist is enabled` in the game and compiles here and in the wasm
 build. `MusicGen.CopyOf` is the spelled-out replacement.
 
-**The list is a public source file, and it is per-MEMBER** [SOURCE, read 2026-08-03]:
-`sbox-public/engine/Sandbox.Access/Rules/Types.cs` allows `"System.Array*"` and then denies
+**The list is a public source file, and it is per-MEMBER** [SOURCE, read 2026-12-10]:
+`sbox-public/engine/Sandbox.Compiling/Compiler/Access/Rules/Types.cs` allows `"System.Array*"` and then denies
 `"!System.Private.CoreLib/System.Array.Clone*"` on the very next line — a leading `!` is a
 blacklist entry that `AccessRules.IsInWhitelist` checks *before* the whitelist, so it wins. So
 `Array.Sort`, `Array.Empty` and `Array.Copy` are all allowed; the rule is not "avoid
@@ -67,6 +67,15 @@ are not.
 
 `SkafinityPlayer.cs` is the s&box playback driver: `SoundStream`, the infinite `tag:n` timeline,
 look-ahead and crossfade. Its web counterpart is `web/player.js`.
+
+**It schedules renders as the web does** (`docs/playback.md`): one whole song per worker through
+`GenerateSamples`, at most `RenderThreads` at once, the song wanted next started alone while
+nothing is audible, a soft restart keeping renders in flight, and a song that lands late starting
+when it lands. The workers are s&box's own pool (`ProcessorCount − 2` threads, shared with the
+game) [SOURCE: `Sandbox.Engine/Systems/Threads/WorkerThread.cs`, read 2026-12-10]; the whitelist
+has no `Task.Run` or `Thread`, so there is no other way off the main thread. A worker cannot be
+stopped, so an abandoned render holds its worker until it lands. A render runs for seconds without
+yielding, and the worker context logs a warning for any task that goes past 1000 ms.
 
 `UI/SkafinityMusicPanel.cs` is an optional drop-in `PanelComponent` that finds a `SkafinityPlayer`
 and draws the whole transport as in-game UI. It is drawn against `<skafinity-player>` as its design,

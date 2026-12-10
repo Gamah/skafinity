@@ -79,9 +79,10 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 	/// songs while it is also drawing frames, and the synthesis cost is linear in this. It is the
 	/// one place this player is meant to disagree with <see cref="MusicGen.Config"/>.</summary>
 	[Property, Group( "Output" ), Range( 8000, 48000 )] public int SampleRate { get; set; } = 32000;
-	/// <summary>Worker threads the pitched-voice synthesis is split across (composition + drums
-	/// stay single-threaded). Keeps each worker burst under s&amp;box's ~1000ms no-yield advisory.</summary>
-	[Property, Group( "Output" ), Range( 1, 8 )] public int RenderThreads { get; set; } = 6;
+	/// <summary>Songs rendered at once, each whole on one worker, as the web's worker pool does.
+	/// The workers are s&amp;box's own pool, which the game shares, so this is what the music may
+	/// take of it. The song wanted next is started even when they are all busy.</summary>
+	[Property, Group( "Output" ), Range( 1, 8 )] public int RenderThreads { get; set; } = 3;
 
 	// ── Crossfade / scheduling ──
 	/// <summary>Crossfade window between songs, seconds. The two songs are only both-audible for
@@ -89,7 +90,7 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 	/// separate and much shorter — see <c>StartFadeSeconds</c>.</summary>
 	[Property, Group( "Crossfade" ), Range( 0.5f, 8f )] public float Crossfade { get; set; } = 3.75f;
 	[Property, Group( "Crossfade" ), Range( 0f, 1f )] public float CrossfadeOverlap { get; set; } = 0.5f;
-	/// <summary>How many upcoming songs to keep pre-generated (built one-per-tick so the fill never stalls a frame).</summary>
+	/// <summary>How many upcoming songs to keep pre-generated.</summary>
 	[Property, Group( "Crossfade" ), Range( 1, 8 )] public int AheadCount { get; set; } = 5;
 		/// <summary>Radius (in songs) of the PCM cache kept around the current index: songs with
 		/// |n − N| ≤ PcmCacheRadius stay resident so Prev/Next within the window is instant; anything
@@ -217,8 +218,17 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 	readonly System.Collections.Generic.Dictionary<int, string> _ledger = new();
 	readonly System.Collections.Generic.Dictionary<int, int> _genreLedger = new();
 	readonly System.Collections.Generic.Dictionary<int, short[]> _pcm = new();
-	// Per-song synthesis progress (0..1) for songs currently being generated; absent ⇒ not generating.
-	readonly System.Collections.Generic.Dictionary<int, float> _genProgress = new();
+	// Every render on a worker, abandoned ones included: a worker cannot be stopped, so a render
+	// that a hard restart abandoned still holds its worker until it lands, and is counted against
+	// RenderThreads until then. A position is CLAIMED while a render of this epoch is in flight
+	// for it, so it is never rendered twice.
+	readonly System.Collections.Generic.List<Job> _jobs = new();
+	sealed class Job
+	{
+		public int Pos, Epoch;
+		public float Progress;          // written by the worker through the engine's callback
+		public Task<short[]> Task;
+	}
 	int _pos;                  // timeline position of the AUDIBLE song (see _scheduled)
 	int _writePos;             // …and of the song at the WRITE head, which runs ahead of it
 	// Where the seed joined the line. With shuffle off this is just the song index position 0 starts
@@ -251,12 +261,16 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 	int _lastConfigHash;
 	bool _dirty;
 	TimeSince _dirtySince;
-	bool _starting;            // StartSequenceAsync is in flight
-	bool _fillingAhead;        // FillAhead is in flight
-	bool _seeking;             // SeekToAsync (manual Prev/Next to an uncached n) is in flight
-	int _bufferingPos = -1;      // the song a foreground seek is waiting on, or -1 when not buffering
-	bool Generating => _starting || _fillingAhead || _seeking;
-	int _seq;                  // bumped on each StartSequence; stale async results are discarded
+	bool _started;             // the transport has been started: something should be audible unless paused
+	bool Generating
+	{
+		get
+		{
+			foreach ( var j in _jobs ) if ( j.Epoch == _epoch ) return true;
+			return false;
+		}
+	}
+	int _epoch;                // bumped by each StartSequence; a render of an older epoch is discarded when it lands
 	bool _flatConfigured;      // ConfigureFlat applied to the live handle
 	bool _restartPending;      // a debounced restart (vibe edit) is queued
 	TimeSince _restartPendingSince;
@@ -315,7 +329,7 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 	/// <summary>True while playback is stalled waiting on the song you asked to seek to (vs. silent
 	/// background fill). Pair with <see cref="Timeline"/>'s per-entry progress for a "Generating…"
 	/// indicator.</summary>
-	public bool IsBuffering => _bufferingPos >= 0;
+	public bool IsBuffering => _started && !_paused && _handle == null;
 	/// <summary>How many house-mix values were read out of <c>skafinity.config.json</c>. Zero means
 	/// the file wasn't mounted, and the baseline mix is the engine's compiled defaults rather than
 	/// the shared one both targets are supposed to read — a silent failure worth being able to see
@@ -378,7 +392,7 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 				Genre = GenreForPos( p ),
 				Cached = _pcm.ContainsKey( p ),
 				Current = p == _pos,
-				Progress = _genProgress.TryGetValue( p, out var g ) ? g : -1f,
+				Progress = JobFor( p )?.Progress ?? -1f,
 			} );
 		}
 		return list;
@@ -432,7 +446,7 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 
 	protected override void OnDestroy()
 	{
-		_seq++;            // invalidate any in-flight worker generation
+		_epoch++;          // a render in flight lands into nothing
 		_handle?.Stop();
 		_handle = null;
 		_stream = null;
@@ -448,15 +462,22 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 		// the playlist, the seek bar) has to describe what they can hear.
 		PromoteAudible();
 
-		// Keep the forward look-ahead window of the PCM cache topped up. Generation runs on a worker
-		// thread so this never blocks the frame.
-		if ( !Generating && _curRaw != null && NeedsFill() )
-			_ = FillAhead( _seq );
+		Pump();
 
-		// When the queued audio is about to run out, crossfade into the pre-rendered next song.
-		if ( _stream != null && _curRaw != null && !_paused && _pcm.ContainsKey( _writePos + 1 )
-			&& _pushedSeconds - _sinceStart < 2.0 )
-			PushTransition();
+		// When the queued audio is about to run out, crossfade into the pre-rendered next song. A
+		// next song that lands after the stream ran dry has nothing to cross from, so it starts as
+		// a song does from silence.
+		if ( _stream != null && _curRaw != null && !_paused && _pcm.ContainsKey( _writePos + 1 ) )
+		{
+			if ( _pushedSeconds - _sinceStart < 0 )
+			{
+				_pos = _writePos + 1;
+				StopStream();
+				BeginAt( _pos );
+			}
+			else if ( _pushedSeconds - _sinceStart < 2.0 )
+				PushTransition();
+		}
 
 		int h = ConfigHash();
 		if ( h != _lastConfigHash )
@@ -700,66 +721,74 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 		return h.ToHashCode();
 	}
 
-	// Run the (pure, CPU-heavy) synthesis on worker threads so it never blocks the frame AND so
-	// no single worker burst runs long enough to trip s&box's ~1000ms no-yield advisory.
-	// Composition + drum synthesis are RNG-bound and stay sequential (BeginPlan, one worker); the
-	// pitched voices pull no RNG, so they fan out across RenderThreads disjoint windows joined by
-	// Task.WhenAll; the master+interleave runs on one worker. Result is interleaved stereo PCM.
-	// progressN, when ≥ 0, is the song index whose 0..1 synthesis progress to publish into
-	// _genProgress as the pipeline advances (plan → pitched-render jobs → master/interleave). s&box
-	// marshals task continuations back to the main thread, so every SetProgress here runs on the main
-	// thread alongside the UI reads — no locking needed.
-	async Task<short[]> GenerateStereoAsync( string seedStr, MusicGen.Config cfg, int progressN = -1 )
+	// ── The render pool, as the web's (docs/playback.md) ──
+	// A render is one whole song on one worker, through the engine's single-threaded entry point,
+	// with its progress reported per bar. While nothing is audible the song wanted is the only
+	// work started, so it has the machine to itself; the look-ahead starts once it plays. A render
+	// that lands after it was due starts when it lands. A soft restart (seek, pause, resume) keeps
+	// every render in flight; only StartSequence abandons them.
+	void Pump()
 	{
-		SetProgress( progressN, 0.02f );
-		MusicGen g = null;
-		await GameTask.RunInThreadAsync( () => { g = MusicGen.BeginPlan( seedStr, cfg ); return Task.CompletedTask; } );
-		SetProgress( progressN, 0.10f );
-
-		int total = g.TotalSamples;
-		int k = Math.Clamp( RenderThreads, 1, 8 );
-		if ( k <= 1 )
+		if ( !_started || _paused ) return;
+		if ( _handle == null )
 		{
-			await GameTask.RunInThreadAsync( () => { g.RenderPitchedRange( 0, total ); return Task.CompletedTask; } );
+			if ( _pcm.ContainsKey( _pos ) ) { BeginAt( _pos, _resumeOffset ); _resumeOffset = 0; }
+			else if ( JobFor( _pos ) == null ) Dispatch( _pos );
+			return;
 		}
-		else
+		int busy = _jobs.Count;
+		int cap = Math.Clamp( RenderThreads, 1, 8 );
+		for ( int p = _pos + 1; p <= _pos + ForwardWindow && busy < cap; p++ )
 		{
-			// WhenAny loop (rather than WhenAll) so the bar advances as each window finishes — the
-			// pitched render is the long pole, so per-job ticks make the progress feel live.
-			var jobs = new System.Collections.Generic.List<Task>( k );
-			for ( int i = 0; i < k; i++ )
-			{
-				int from = (int)((long)total * i / k);
-				int to = (int)((long)total * (i + 1) / k);
-				jobs.Add( GameTask.RunInThreadAsync( () => { g.RenderPitchedRange( from, to ); return Task.CompletedTask; } ) );
-			}
-			int done = 0;
-			while ( jobs.Count > 0 )
-			{
-				var finished = await Task.WhenAny( jobs );
-				jobs.Remove( finished );
-				SetProgress( progressN, 0.10f + 0.80f * (++done) / k );
-			}
+			if ( _pcm.ContainsKey( p ) || JobFor( p ) != null ) continue;
+			Dispatch( p );
+			busy++;
 		}
+	}
 
+	Job JobFor( int p )
+	{
+		foreach ( var j in _jobs ) if ( j.Pos == p && j.Epoch == _epoch ) return j;
+		return null;
+	}
+
+	// Claim p and render it. The vibe and genre are resolved here, on the main thread, because
+	// resolving them freezes them into the ledger.
+	Job Dispatch( int p )
+	{
+		var job = new Job { Pos = p, Epoch = _epoch };
+		_jobs.Add( job );
+		job.Task = RenderJob( job, SeedForPos( p ), ConfigForPos( p ) );
+		return job;
+	}
+
+	async Task<short[]> RenderJob( Job job, string seed, MusicGen.Config cfg )
+	{
 		short[] pcm = null;
-		await GameTask.RunInThreadAsync( () => { pcm = g.FinishStereo(); return Task.CompletedTask; } );
-		_sr = g.SampleRate;
-		SetProgress( progressN, 1f );
+		int sr = 0;
+		try
+		{
+			await GameTask.RunInThreadAsync( () =>
+			{
+				pcm = MusicGen.GenerateSamples( seed, cfg, out sr, f => job.Progress = (float)f );
+			} );
+		}
+		catch ( TaskCanceledException ) { pcm = null; }   // the scene went away under it
+		catch ( Exception e ) { Log.Warning( $"SkafinityPlayer: render failed: {e.Message}" ); pcm = null; }
+		// s&box resumes this on the main thread, so the stores below are never touched concurrently.
+		_jobs.Remove( job );
+		if ( pcm != null && job.Epoch == _epoch )
+		{
+			_sr = sr;
+			_pcm[job.Pos] = pcm;
+			PrunePcm();
+		}
 		return pcm;
 	}
 
-	void SetProgress( int n, float p ) { if ( n >= 0 ) _genProgress[n] = p; }
-
 	// The forward look-ahead window we keep pre-rendered: AheadCount songs, but never beyond the PCM
-	// cache radius (anything past it would just be pruned). Fill is needed when any slot is missing.
+	// cache radius (anything past it would just be pruned).
 	int ForwardWindow => Math.Min( Math.Max( 1, AheadCount ), Math.Max( 1, PcmCacheRadius ) );
-	bool NeedsFill()
-	{
-		for ( int n = _pos + 1; n <= _pos + ForwardWindow; n++ )
-			if ( !_pcm.ContainsKey( n ) ) return true;
-		return false;
-	}
 
 	int FadeFrames => Math.Max( 1, (int)(Math.Clamp( Crossfade, 0.25f, 8f ) * _sr) );
 
@@ -777,37 +806,6 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 
 	// All look-ahead buffers are interleaved stereo PCM; lengths/offsets below are in frames.
 	static int Frames( short[] pcm ) => pcm.Length / MusicGen.Channels;
-
-	/// <summary>Pre-render the forward window (n+1…n+<see cref="ForwardWindow"/>) into the PCM cache,
-	/// one song per iteration on a worker thread. Each song is built from its own ledger seed (so the
-	/// queue is heterogeneous under shuffle, not one repeated vibe). Fire-and-forget from OnUpdate;
-	/// <paramref name="seq"/> guards against a sequence restart landing a stale song in the cache.</summary>
-	async Task FillAhead( int seq )
-	{
-		if ( Generating ) return;
-		try
-		{
-			_fillingAhead = true;
-			while ( seq == _seq && _curRaw != null )
-			{
-				// Generate the nearest missing forward slot (nearest first so an imminent crossfade
-				// is satisfied before distant look-ahead).
-				int target = -1;
-				for ( int p = _pos + 1; p <= _pos + ForwardWindow; p++ )
-					if ( !_pcm.ContainsKey( p ) ) { target = p; break; }
-				if ( target < 0 ) break;
-
-				var cfg = ConfigForPos( target );   // resolves+freezes this song's vibe
-				short[] song;
-				try { song = await GenerateStereoAsync( SeedForPos( target ), cfg, target ); }
-				finally { _genProgress.Remove( target ); }
-				if ( seq != _seq ) return;        // sequence restarted while we were generating
-				_pcm[target] = song;
-			}
-		}
-		catch ( Exception e ) { Log.Warning( $"SkafinityPlayer: FillAhead failed: {e.Message}" ); }
-		finally { _fillingAhead = false; }
-	}
 
 	/// <summary>Write one pass of interleaved-stereo <paramref name="raw"/> to the stream, given the
 	/// first <paramref name="headConsumed"/> frames were already emitted, holding back the final
@@ -836,27 +834,24 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 	}
 
 	/// <summary>(Re)start the infinite sequence at the current tag/n, rebuilding the timeline from
-	/// scratch. Bumps the sequence token (invalidating any in-flight generation), clears the seed
-	/// ledger AND the PCM cache (this is for seed/genre/base-vibe changes that invalidate the frozen
-	/// line), stops the current handle, then kicks the async start so the caller never blocks. For a
-	/// navigation that should PRESERVE the timeline (Prev/Next), use <see cref="SeekTo"/> instead.</summary>
+	/// scratch: clears the seed ledger AND the PCM cache (this is for seed/genre/base-vibe changes
+	/// that invalidate the frozen line), abandons every render in flight and stops the current
+	/// handle. The pool starts the song on the next frame. For a navigation that should PRESERVE the
+	/// timeline (Prev/Next), use <see cref="SeekTo"/> instead.</summary>
 	public void StartSequence()
 	{
-		int seq = ++_seq;
+		_epoch++;
 		_ledger.Clear();
 		_genreLedger.Clear();
 		_pcm.Clear();
-		_genProgress.Clear();
-		_bufferingPos = -1;
 		// Nothing is pinned into the ledger here any more. A pin is now per seed part and applies to
 		// EVERY song (RandomGenreEverySong / RandomVibeEverySong), which is what the seed means — so
 		// VibeForPos/GenreForPos already answer with it and a ledger entry could only shadow them.
 		StopStream();
 		// Paused, a restart is a change of what WILL play, not a reason to start playing: the caches
-		// have just been dropped, so the next Resume regenerates under whatever changed. Kicking the
-		// sequence here would answer a knob drag by starting the music behind a listener's back.
-		if ( _paused ) return;
-		_ = StartSequenceAsync( seq );
+		// have just been dropped, so the next Resume regenerates under whatever changed.
+		_started = true;
+		Pump();
 	}
 
 	// Tear the stream down: what a restart, a seek and a pause all begin with. The playhead is NOT
@@ -872,31 +867,6 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 		_scheduled.Clear();
 	}
 
-	// The current song fades in; thereafter songs play through once and crossfade into the
-	// pre-rendered next. Synthesis is offloaded; stream setup is on the main thread.
-	async Task StartSequenceAsync( int seq )
-	{
-		try
-		{
-			_starting = true;
-			int p = Math.Max( 0, _pos );
-			short[] raw;
-			try { raw = await GenerateStereoAsync( SeedForPos( p ), ConfigForPos( p ), p ); }
-			finally { _genProgress.Remove( p ); }
-			if ( seq != _seq ) return;   // superseded by a newer StartSequence
-
-			_pos = p;
-			_pcm[p] = raw;
-			BeginAt( p, _resumeOffset );
-			_resumeOffset = 0;
-		}
-		catch ( Exception e )
-		{
-			Log.Warning( $"SkafinityPlayer: StartSequence failed: {e.Message}" );
-		}
-		finally { if ( seq == _seq ) _starting = false; }   // don't let a superseded run clear a live flag
-	}
-
 	/// <summary>Navigate to timeline position <paramref name="p"/> while PRESERVING the timeline
 	/// (ledger + PCM cache). If p's PCM is resident it plays instantly; otherwise playback stalls in a
 	/// "buffering" state (<see cref="IsBuffering"/>) while it regenerates from the seed that position
@@ -908,7 +878,6 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 	public void SeekTo( int p, double offset = 0 )
 	{
 		p = Math.Max( 0, p );
-		int seq = ++_seq;
 		StopStream();
 		_pos = p;
 		// Paused, a jump is only a choice of where the next play comes in. Setting the offset
@@ -917,37 +886,8 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 		_resumeOffset = Math.Max( 0, offset );
 		if ( PersistProgress ) SaveN( _pos );
 		PrunePcm();
-		if ( _paused ) return;
-		_ = SeekToAsync( seq, p );
-	}
-
-	async Task SeekToAsync( int seq, int p )
-	{
-		try
-		{
-			_seeking = true;
-			short[] raw;
-			if ( _pcm.TryGetValue( p, out var cached ) )
-			{
-				raw = cached;            // instant: within the cache window
-			}
-			else
-			{
-				_bufferingPos = p;         // outside the window → surface a "Generating…" state
-				try { raw = await GenerateStereoAsync( SeedForPos( p ), ConfigForPos( p ), p ); }
-				finally { _genProgress.Remove( p ); }
-				if ( seq != _seq ) return;   // superseded by a newer seek/restart
-				_pcm[p] = raw;
-			}
-			if ( seq != _seq ) return;
-			BeginAt( p, _resumeOffset );
-			_resumeOffset = 0;
-		}
-		catch ( Exception e )
-		{
-			Log.Warning( $"SkafinityPlayer: SeekTo failed: {e.Message}" );
-		}
-		finally { if ( seq == _seq ) { _seeking = false; _bufferingPos = -1; } }
+		_started = true;
+		Pump();
 	}
 
 	// Open the stream on song n's resident PCM: fade in from silence, hold back the tail for the next
@@ -998,7 +938,7 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 	// Queue the crossfade from the write head's tail into the next (pre-rendered) song's head, then
 	// the next song's body. It does NOT advance the audible position: what has been written is not
 	// yet what is being heard, and the promotion happens in OnUpdate when the clock reaches the entry
-	// this queues. The next song's vibe was already frozen when FillAhead rendered it — under shuffle
+	// this queues. The next song's vibe was already frozen when its render was dispatched — under shuffle
 	// that is how the band changes between songs, with no clear-and-regenerate churn.
 	void PushTransition()
 	{
@@ -1129,7 +1069,6 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 			_resumeOffset = 0;
 			if ( here.Duration > 0 ) _pos++;
 		}
-		_seq++;              // anything in flight would come back and start playing
 		StopStream();
 		_paused = true;
 	}
@@ -1396,11 +1335,10 @@ public sealed class SkafinityPlayer : Component, Component.DontExecuteOnServer
 	{
 		p = Math.Max( 0, p );
 		if ( _pcm.TryGetValue( p, out var cached ) ) return WriteWav( p, cached );
-		short[] raw;
-		try { raw = await GenerateStereoAsync( SeedForPos( p ), ConfigForPos( p ), p ); }
-		catch ( Exception e ) { Log.Warning( $"SkafinityPlayer: save render failed: {e.Message}" ); return null; }
-		finally { _genProgress.Remove( p ); }
-		return WriteWav( p, raw );
+		// A render already in flight for p is the one to wait on; otherwise this claims p like any
+		// other render, so the row shows its progress and the song lands in the cache.
+		var job = JobFor( p ) ?? Dispatch( p );
+		return WriteWav( p, await job.Task );
 	}
 
 	// The file is named for the song, not for the slot it happened to sit in: under shuffle the
