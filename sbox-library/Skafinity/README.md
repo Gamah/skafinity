@@ -14,23 +14,23 @@ Two pieces:
 
 ## Install
 
-Libraries live in your project's `Libraries/` folder ([docs](https://sbox.game/dev/doc/code/libraries)).
-Copy the `Skafinity/` folder there:
+s&box has no library system: Skafinity is compiled as part of your game. Copy `Code/`, less
+`Skafinity.csproj`, into your game's code folder as `Skafinity/`, and `skafinity.config.json` into its `Assets/`:
 
 ```
-<your-project>/Libraries/Skafinity/
-  Skafinity.sbproj
-  skafinity.config.json   # the house mix, read at runtime (see below)
+<your-project>/
+  Assets/
+    skafinity.config.json   # the house mix, read at runtime (see below)
   Code/
-    Skafinity.csproj
-    Engine/               # the composer and synthesiser; framework-free. MusicGen.cs is the entry point
-    SkafinityPlayer.cs    # the component: streaming, look-ahead, crossfade, export
-    SkafinityCommands.cs  # console commands (see below)
-    UI/
-      SkafinityMusicPanel.cs  # the optional board
-      SkafinityBoard.cs       # its wording and formatting (no s&box types)
-      SkafinityTheme.cs       # its palette, derived from one accent colour
-      Paint/                  # the board's painted widgets
+    Skafinity/
+      Engine/               # the composer and synthesiser; framework-free. MusicGen.cs is the entry point
+      SkafinityPlayer.cs    # the component: streaming, look-ahead, crossfade, export
+      SkafinityCommands.cs  # console commands (see below)
+      UI/
+        SkafinityMusicPanel.cs  # the optional board
+        SkafinityBoard.cs       # its wording and formatting (no s&box types)
+        SkafinityTheme.cs       # its palette, derived from one accent colour
+        Paint/                  # the board's painted widgets
 ```
 
 The player, the board and the theme are in the `Skafinity` namespace; the board's widgets are in
@@ -160,7 +160,7 @@ client-side, like the player. Delete the file if you don't want them shipped.
 
 ## House-mix config
 
-`skafinity.config.json` (next to `Skafinity.sbproj`) sets the **baseline mix** under every song:
+`skafinity.config.json` (in the game's `Assets/`) sets the **baseline mix** under every song:
 kit presence, per-voice balances, stereo width and double-tracking, reverb scale, and how far each
 genre's own mix profile is pushed. `SkafinityPlayer` reads it from `FileSystem.Mounted` at startup
 and overlays its `advanced` block onto every config, so the mix retunes without a recompile:
