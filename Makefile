@@ -1,5 +1,5 @@
 # skafinity — C#-as-source ska engine compiled to WebAssembly with the .NET wasm-tools
-# workload (the same Code/Engine/ the s&box library ships, no port).
+# workload (the same Code/Engine/ the s&box source ships, no port).
 #
 # ── Docker (the deploy/serve path — no local .NET needed) ──
 #   make fast       → serve the COMMITTED web/ (incl. web/_framework) with stock nginx —
@@ -140,7 +140,7 @@ deploy:
 stage:
 	rm -rf web/_framework
 	cp -r $(PUBDIR) web/_framework
-	cp sbox-library/Skafinity/skafinity.config.json web/config.json
+	cp sbox/Assets/skafinity.config.json web/config.json
 	@sh tools/bundle-stamp.sh write $(STAMP_KIND)
 	@echo "staged web/_framework ($$(ls web/_framework | wc -l) files) + web/config.json"
 
@@ -199,7 +199,7 @@ serve:
 #                        • no *.br/*.gz — a plain static host serves the uncompressed files and
 #                          the duplicates are dead weight.
 #                        • config.json is re-copied from the CANONICAL
-#                          sbox-library/Skafinity/skafinity.config.json, so a hand-edited
+#                          sbox/Assets/skafinity.config.json, so a hand-edited
 #                          web/config.json can never ship. This is the deploy-path equivalent
 #                          of `stage` (and of what the Dockerfile does for the image).
 #                      Every path in web/ is relative, so a /<repo>/ project-page subpath needs
@@ -217,7 +217,7 @@ dist:
 	cp web/index.html web/embed-light.html web/embed-dark.html web/app.js web/engine.js \
 		web/worker.js web/queue.js web/palette.js web/encode.js web/player.js web/skafinity-element.js \
 		web/style.css dist/
-	cp sbox-library/Skafinity/skafinity.config.json dist/config.json
+	cp sbox/Assets/skafinity.config.json dist/config.json
 	mkdir -p dist/_framework
 	find web/_framework -maxdepth 1 -type f ! -name '*.br' ! -name '*.gz' -exec cp {} dist/_framework/ \;
 	touch dist/.nojekyll

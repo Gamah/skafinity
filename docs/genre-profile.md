@@ -318,7 +318,7 @@ format. Membership in `AdvancedFields` *is* the "config value, not a vibe slider
 
 One JSON file tunes them for **both** targets without a rebuild:
 
-- **Canonical:** `sbox-library/Skafinity/skafinity.config.json`, an `{ "advanced": { Name: value } }`
+- **Canonical:** `sbox/Assets/skafinity.config.json`, an `{ "advanced": { Name: value } }`
   map whose keys match the `Config` field names 1:1.
 - **s&box:** `SkafinityPlayer` reads it (`FileSystem.Mounted`) in `OnStart` and overlays it in
   `BuildConfig` via `VibeCodec.ApplyAdvanced`.

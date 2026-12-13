@@ -1,6 +1,6 @@
 # s&box
 
-The s&box-only half of the library: `SkafinityPlayer`, the console commands, the painted board,
+The s&box-only half: `SkafinityPlayer`, the console commands, the painted board,
 and what the whitelist and the static usings do to `Code/Engine/` on a build that cannot be run here.
 
 **Keep the engine surface the s&box side uses stable.** That surface is `MusicGen.{Config, Channels,
@@ -11,7 +11,7 @@ grep `Code/SkafinityPlayer.cs`, `Code/SkafinityCommands.cs` and `Code/UI/` for w
 **`Code/SkafinityCommands.cs` is how the s&box side gets tried at all.** The board ships no launcher
 (`skafinity_panel` opens it), and the accent is a static a game sets at startup (`skafinity_theme
 #hex`, `clear` to go neutral). `skafinity_spawn` builds a player, its own `ScreenPanel` and the board
-on a `NotSaved` / `NetworkMode.Never` GameObject, so the library can be tried in a scene that has
+on a `NotSaved` / `NetworkMode.Never` GameObject, so it can be tried in a scene that has
 nothing wired up; `skafinity_panel` calls it when there is no board, so one command works from cold,
 and `skafinity_despawn` removes only what it built. It never makes a SECOND of anything: an existing
 board (a previous rig or the game's own UI) is what it hands back, and an existing player is what
@@ -31,7 +31,7 @@ the game playing the old number while the web plays the new one, with nothing to
 shipped song, and it has to say why** — `SampleRate` is the one that legitimately does. Diff the two
 lists after any `Config` retune; it is a grep, and it is the only check this target gets.
 
-**The board's palette is runtime.** A consuming game vendors this library and must not patch the
+**The board's palette is runtime.** A consuming game vendors this source and must not patch the
 vendored copy, so a compile-time colour could never be its own. `SkafinityTheme` derives the whole
 palette from one `Accent` (unset = neutral gray/black) and the board reads it every frame it draws.
 Fills and text are themed; borders are neutral white alphas, so hover feedback is a border.
@@ -85,10 +85,8 @@ so it is the same product: prev/play/next with a scrubbable seek bar, the seed b
 this-song/this-station copy, a genre picker with a Random entry, reroll, shuffle, the per-instrument
 vibe mixer behind a TINKER button, and a playlist that jumps and exports per row.
 
-**The board has no markup, no stylesheet and no stock `Sandbox.UI` control.** A library's panels
-are not reached by the base addon's stylesheet, so a stock control (`SliderControl`, `TextEntry`,
-`DropDown`, a tooltip) lays out, takes input and draws nothing, with no error anywhere; and a
-library `.scss` is not shipped to a client that joins a game. So every panel is built in C# with its
+**The board has no markup, no stylesheet and no stock `Sandbox.UI` control.** It vendors as
+plain C#, with nothing for the host game's stylesheets to reach or miss. Every panel is built in C# with its
 `Style` set in code, and draws itself with the engine's `Painter` (`UI/Paint/`, namespace
 `Skafinity.Paint`). The engine still does layout and hit-testing.
 

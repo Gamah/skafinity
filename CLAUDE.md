@@ -2,8 +2,8 @@
 
 **skafinity** (*ska* + *infinity*) streams an endless, deterministic song (ska-punk, rock,
 country, metal, punk or pop) composed and synthesised in the browser from a short shareable
-seed. There is no server and there are no audio assets. The same C# engine ships as an s&box
-library.
+seed. There is no server and there are no audio assets. The same C# engine drops into s&box
+games as source.
 
 ---
 
@@ -78,9 +78,9 @@ fact.
 
 | path | what it is |
 | --- | --- |
-| `sbox-library/Skafinity/Code/Engine/` | **The engine, and the spec.** Composer and synthesiser, one file per concern; `MusicGen` is a `partial class` across the folder, `MusicGen.cs` is the place to start. Both targets compile exactly this folder. |
-| `sbox-library/Skafinity/Code/` (rest) | s&box only: `SkafinityPlayer.cs`, `SkafinityCommands.cs`, `UI/`. Outside the wasm glob. |
-| `sbox-library/Skafinity/skafinity.config.json` | The house-mix config, canonical for both targets; `make` copies it to `web/config.json`. |
+| `sbox/Code/Skafinity/Engine/` | **The engine, and the spec.** Composer and synthesiser, one file per concern; `MusicGen` is a `partial class` across the folder, `MusicGen.cs` is the place to start. Both targets compile exactly this folder. |
+| `sbox/Code/Skafinity/` (rest) | s&box only: `SkafinityPlayer.cs`, `SkafinityCommands.cs`, `UI/`. Outside the wasm glob. |
+| `sbox/Assets/skafinity.config.json` | The house-mix config, canonical for both targets; `make` copies it to `web/config.json`. |
 | `wasm/` | The browser-wasm project. `Exports.cs` is the `[JSExport]` boundary and the only web-specific C#. |
 | `web/` | The served page: the element, the transport, the worker, the toy page, and the committed `_framework` bundle. |
 | `test/engine/` | The engine-only C# harness and its diagnostics. Runs on a plain dev host. |

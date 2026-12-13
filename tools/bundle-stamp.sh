@@ -24,7 +24,7 @@ STAMP=web/.bundle-stamp
 # "<hash>  <path>", so a rename changes the digest even when no content does.
 compute() {
 	{
-		find sbox-library/Skafinity/Code/Engine -type f -name '*.cs'
+		find sbox/Code/Skafinity/Engine -type f -name '*.cs'
 		echo wasm/Exports.cs
 		echo wasm/Skafinity.Wasm.csproj
 		echo wasm/runtimeconfig.template.json

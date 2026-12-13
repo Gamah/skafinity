@@ -52,7 +52,7 @@ and no others:
 - It copies a fixed list of `web/` files, so a new file in `web/` ships only once it is added to
   the `dist` target.
 - It drops the `*.br`/`*.gz` duplicates, which a plain static host never serves.
-- It re-copies `config.json` from the canonical `sbox-library/Skafinity/skafinity.config.json`, so a
+- It re-copies `config.json` from the canonical `sbox/Assets/skafinity.config.json`, so a
   hand-edited `web/config.json` can never ship. It is the deploy-path `stage`.
 
 The Pages site is served from a `/<repo>/` subpath, so an absolute path in `web/` would break it.

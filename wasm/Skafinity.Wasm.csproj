@@ -2,7 +2,7 @@
 
   <!--
     The web toy's engine. This compiles the SAME MusicGen.cs + VibeCodec.cs that the s&box
-    library (../sbox-library) ships — shared source, not copies — to WebAssembly, so the web
+    source (../sbox/Code/Skafinity) ships — shared source, not copies — to WebAssembly, so the web
     and the game run identical composition code. Only Exports.cs (the [JSExport] boundary,
     the analog of the old emcc bindings.cpp) is web-specific.
 
@@ -32,12 +32,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The algorithmic source of truth, shared verbatim with the s&box library. The glob is
+    <!-- The algorithmic source of truth, shared verbatim with the s&box source. The glob is
          deliberate: Code/Engine/ is the framework-free engine and NOTHING else lives there, so
          the folder boundary is what stops this build ever pulling in the s&box-only
          SkafinityPlayer.cs / Code/UI/. Add an engine file, it compiles; put a Sandbox.* type in
          Engine/ and both targets break, which is the intent. -->
-    <Compile Include="../sbox-library/Skafinity/Code/Engine/**/*.cs" />
+    <Compile Include="../sbox/Code/Skafinity/Engine/**/*.cs" />
   </ItemGroup>
 
 </Project>

@@ -24,12 +24,12 @@ RUN apt-get update \
 RUN dotnet workload install wasm-tools
 
 # Restore against just the project file so a source-only change doesn't re-restore. The
-# csproj pulls the engine in from ../sbox-library, so the build context is the repo root.
+# csproj pulls the engine in from ../sbox, so the build context is the repo root.
 COPY wasm/Skafinity.Wasm.csproj wasm/runtimeconfig.template.json wasm/
 RUN dotnet restore wasm/Skafinity.Wasm.csproj
 
 COPY wasm/ wasm/
-COPY sbox-library/ sbox-library/
+COPY sbox/ sbox/
 RUN dotnet publish wasm/Skafinity.Wasm.csproj -c Release -o /publish
 
 # ── Runtime stage: nginx serving the static bundle ──────────────────────────
@@ -47,6 +47,6 @@ COPY --from=builder /publish/wwwroot/_framework /usr/share/nginx/html/_framework
 # Overwrite web/config.json with the canonical house-mix config, exactly as `make stage`
 # does — otherwise the image would ship whatever committed/local copy the context happened
 # to hold, which can lag the canonical one.
-COPY sbox-library/Skafinity/skafinity.config.json /usr/share/nginx/html/config.json
+COPY sbox/Assets/skafinity.config.json /usr/share/nginx/html/config.json
 
 EXPOSE 80

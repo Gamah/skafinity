@@ -127,7 +127,7 @@ a palette:
   more about its house style than `<body>` has. The **font** is the one the element inherits, else
   the button's.
 - **Everything else** is derived from that one accent using the factors in
-  `sbox-library/Skafinity/Code/UI/SkafinityTheme.cs`, so the element and the in-game s&box panel are
+  `sbox/Code/Skafinity/UI/SkafinityTheme.cs`, so the element and the in-game s&box panel are
   the same palette: surfaces at `Scale(0.09)`/`Scale(0.04)`, fills at `Scale(0.6)`, ink at
   `Mix(0.8)`/`Mix(0.72)`. `web/palette.js` is a port of that file. Light mode reflects the surfaces
   and inks — `1 - f`, with `Scale` and `Mix` swapped — rather than being a second colour scheme;

@@ -23,7 +23,7 @@ function check(name, cond, detail = '') {
   if (!cond) failures++;
 }
 
-const cs = readFileSync(new URL('../sbox-library/Skafinity/Code/UI/SkafinityTheme.cs', import.meta.url), 'utf8');
+const cs = readFileSync(new URL('../sbox/Code/Skafinity/UI/SkafinityTheme.cs', import.meta.url), 'utf8');
 
 // ── The factors, lifted out of the C# ──
 // e.g.  public static string Bg => Rgb( Scale( Hue, 0.09f ) );

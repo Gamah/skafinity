@@ -9,7 +9,7 @@ runtime inlined, ~9.5 MiB.)*
 *ska + infinity*: an endless, deterministic stream of procedural songs across six genres
 (ska-punk, rock, country, metal, punk and pop), composed and synthesised in your browser from a
 short seed. There is no server and there are no audio assets. The engine is C# compiled to
-WebAssembly, and the same source ships as an s&box library (`sbox-library/`).
+WebAssembly, and the same source drops into an s&box game (`sbox/`).
 
 A song is its seed, `tag:n[:genre][:vibe]`, so a link is the song: the player's two copy
 buttons give you one for this exact song and one for its station, and whoever opens it hears

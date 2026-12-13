@@ -1,6 +1,6 @@
 // JS boundary for the web toy — the analog of the old emcc bindings.cpp. This is the ONLY
 // web-specific file; MusicGen.cs / VibeCodec.cs are the shared, framework-free core compiled
-// straight from ../sbox-library. JS (web/engine.js) boots the .NET runtime and calls these.
+// straight from ../sbox/Code/Skafinity/Engine. JS (web/engine.js) boots the .NET runtime and calls these.
 //
 // Marshalling notes:
 //   • The live Config crosses the boundary as a flat double[] ("cfg"). JS treats it as an

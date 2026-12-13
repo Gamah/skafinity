@@ -1,6 +1,6 @@
 # Skafinity — procedural music for s&box
 
-A self-contained **s&box code library** that streams an endless, deterministic song
+Self-contained **s&box source** that streams an endless, deterministic song
 (**ska-punk, rock, country, metal, punk or pop**) composed and synthesised from a short shareable
 seed. There are no audio assets; the music is rendered in code and played over a `SoundStream`.
 The same engine runs the web toy at [skafinity](https://github.com/Gamah/skafinity).
@@ -14,8 +14,8 @@ Two pieces:
 
 ## Install
 
-s&box has no library system: Skafinity is compiled as part of your game. Copy `Code/`, less
-`Skafinity.csproj`, into your game's code folder as `Skafinity/`, and `skafinity.config.json` into its `Assets/`:
+Skafinity is compiled as part of your game. This folder mirrors a game project: copy `Code/` and
+`Assets/` over your project's own.
 
 ```
 <your-project>/
@@ -176,7 +176,7 @@ appear in the seed or on the board. A missing or invalid file leaves the engine'
 
 ## Determinism
 
-The same seed renders the same song on every machine running the same build of the library.
+The same seed renders the same song on every machine running the same build of Skafinity.
 Across versions the audio a seed renders can change. The seed format and the vibe grid are in
 [docs/seed-format.md](https://github.com/Gamah/skafinity/blob/master/docs/seed-format.md).
 

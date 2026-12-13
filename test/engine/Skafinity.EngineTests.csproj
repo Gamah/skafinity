@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Engine-only test harness. Compiles sbox-library/Skafinity/Code/Engine/** ALONE — no
+    Engine-only test harness. Compiles sbox/Code/Skafinity/Engine/** ALONE — no
     Sandbox.*, no wasm workload, no browser — so it runs on a plain dev host where s&box
     cannot. This is the safety net for engine work: it asserts on composition (pattern
     onsets, determinism, chord placement, structure) and on rendered-audio hashes.
@@ -24,7 +24,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="../../sbox-library/Skafinity/Code/Engine/**/*.cs" />
+    <Compile Include="../../sbox/Code/Skafinity/Engine/**/*.cs" />
     <Compile Include="*.cs" />
   </ItemGroup>
 
